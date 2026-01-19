@@ -6,8 +6,10 @@ To set up this repository on your local machine and push to GitHub:
 
 1. Clone or navigate to your project directory:
    ```bash
-   cd /tmp/epic-ehr-sidebar
+   cd epic-ehr-sidebar
    ```
+   
+   (Or use your preferred location, e.g., `cd /tmp/epic-ehr-sidebar`)
 
 2. Add the GitHub repository as a remote:
    ```bash
