@@ -22,6 +22,7 @@ from loguru import logger
 from tenacity import retry, stop_after_attempt, wait_exponential
 
 from app.config import settings
+from app.core.token_counter import check_context_fits, estimate_tokens
 from app.models.schemas import (
     ChatMessage,
     ChatRequest,
@@ -34,6 +35,24 @@ from app.models.schemas import (
 
 # ── In-memory conversation store (replace with DB in production) ─────────────
 _conversations: dict[str, ConversationHistory] = {}
+
+# ── Context window limits per model (tokens) ─────────────────────────────────
+_CONTEXT_WINDOWS: dict[str, int] = {
+    # Claude models — 200 k context
+    "claude-sonnet-4-6": 200_000,
+    "claude-opus-4-6": 200_000,
+    "claude-haiku-4-5-20251001": 200_000,
+    # Common Ollama models — conservative defaults
+    "llama3.2": 128_000,
+    "llama3.1": 128_000,
+    "llama3": 8_192,
+    "llama2": 4_096,
+    "mistral": 32_768,
+    "deepseek-r1": 64_000,
+    "phi3": 128_000,
+    "gemma2": 8_192,
+}
+_DEFAULT_CONTEXT_WINDOW = 8_192  # conservative fallback for unknown models
 
 # ── Default system prompt for EHR context ────────────────────────────────────
 EHR_SYSTEM_PROMPT = """You are an intelligent EHR (Electronic Health Record) assistant with
@@ -77,6 +96,14 @@ class ClaudeProvider(BaseLLMProvider):
         messages = self._build_messages(request, context)
         system = request.system_prompt or EHR_SYSTEM_PROMPT
 
+        ctx_window = _CONTEXT_WINDOWS.get(model, _DEFAULT_CONTEXT_WINDOW)
+        check_context_fits(
+            estimated_input_tokens=estimate_tokens(messages, system),
+            model_name=model,
+            context_window=ctx_window,
+            max_output_tokens=request.max_tokens,
+        )
+
         response = await self.client.messages.create(
             model=model,
             max_tokens=request.max_tokens,
@@ -99,6 +126,14 @@ class ClaudeProvider(BaseLLMProvider):
         model = request.model_name or settings.CLAUDE_MODEL
         messages = self._build_messages(request, context)
         system = request.system_prompt or EHR_SYSTEM_PROMPT
+
+        ctx_window = _CONTEXT_WINDOWS.get(model, _DEFAULT_CONTEXT_WINDOW)
+        check_context_fits(
+            estimated_input_tokens=estimate_tokens(messages, system),
+            model_name=model,
+            context_window=ctx_window,
+            max_output_tokens=request.max_tokens,
+        )
 
         async with self.client.messages.stream(
             model=model,
@@ -172,6 +207,14 @@ class OllamaProvider(BaseLLMProvider):
         model = request.model_name or settings.OLLAMA_DEFAULT_MODEL
         messages = self._build_messages(request, context)
 
+        ctx_window = _CONTEXT_WINDOWS.get(model, _DEFAULT_CONTEXT_WINDOW)
+        check_context_fits(
+            estimated_input_tokens=estimate_tokens(messages),
+            model_name=model,
+            context_window=ctx_window,
+            max_output_tokens=request.max_tokens,
+        )
+
         async with httpx.AsyncClient(timeout=120.0) as client:
             resp = await client.post(
                 f"{self.BASE}/api/chat",
@@ -205,6 +248,14 @@ class OllamaProvider(BaseLLMProvider):
     ) -> AsyncGenerator[str, None]:
         model = request.model_name or settings.OLLAMA_DEFAULT_MODEL
         messages = self._build_messages(request, context)
+
+        ctx_window = _CONTEXT_WINDOWS.get(model, _DEFAULT_CONTEXT_WINDOW)
+        check_context_fits(
+            estimated_input_tokens=estimate_tokens(messages),
+            model_name=model,
+            context_window=ctx_window,
+            max_output_tokens=request.max_tokens,
+        )
 
         async with httpx.AsyncClient(timeout=300.0) as client:
             async with client.stream(
