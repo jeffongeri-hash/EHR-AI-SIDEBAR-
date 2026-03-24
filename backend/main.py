@@ -18,6 +18,7 @@ from slowapi.middleware import SlowAPIMiddleware
 
 from app.api import chat, documents, fine_tuning
 from app.api.audit_log import router as audit_router
+from app.api.auth import router as auth_router
 from app.config import settings
 from app.core.rate_limit import limiter
 from app.db.base import init_db
@@ -133,6 +134,7 @@ app.add_middleware(
 
 # ── API Routers ───────────────────────────────────────────────────────────────
 
+app.include_router(auth_router, prefix="/api")
 app.include_router(chat.router, prefix="/api")
 app.include_router(documents.router, prefix="/api")
 app.include_router(fine_tuning.router, prefix="/api")

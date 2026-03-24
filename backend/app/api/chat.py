@@ -8,8 +8,8 @@ from loguru import logger
 
 from app.api.documents import get_document_context
 from app.core.audit import get_audit_logger
-from app.core.auth import require_api_key
 from app.core.rate_limit import limiter
+from app.core.user_auth import get_current_user
 from app.models.schemas import (
     AvailableModels,
     ChatRequest,
@@ -21,7 +21,7 @@ from app.services.llm_service import LLMService
 router = APIRouter(
     prefix="/chat",
     tags=["Chat"],
-    dependencies=[Depends(require_api_key)],
+    dependencies=[Depends(get_current_user)],
 )
 _llm = LLMService()
 

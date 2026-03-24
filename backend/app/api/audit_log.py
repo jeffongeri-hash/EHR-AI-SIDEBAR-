@@ -16,13 +16,14 @@ import io
 import json
 
 from app.core.audit import get_audit_logger
-from app.core.auth import require_api_key
 from app.core.rate_limit import limiter
+from app.core.user_auth import get_current_user, require_role
 
 router = APIRouter(
     prefix="/audit",
     tags=["Audit Log"],
-    dependencies=[Depends(require_api_key)],
+    # Audit log is admin-only — clinicians and researchers should not export
+    dependencies=[Depends(require_role("admin"))],
 )
 
 

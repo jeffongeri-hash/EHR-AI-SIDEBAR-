@@ -12,10 +12,10 @@ from loguru import logger
 
 from app.config import settings
 from app.core.audit import get_audit_logger
-from app.core.auth import require_api_key
 from app.core.encryption import get_encryption_service
 from app.core.file_validation import validate_magic_bytes
 from app.core.rate_limit import limiter
+from app.core.user_auth import get_current_user
 from app.db.repositories import DocumentRepository
 from app.models.schemas import (
     DocumentStatus,
@@ -29,7 +29,7 @@ from app.services.document_processor import DocumentProcessor
 router = APIRouter(
     prefix="/documents",
     tags=["Documents"],
-    dependencies=[Depends(require_api_key)],
+    dependencies=[Depends(get_current_user)],
 )
 
 _repo = DocumentRepository()
