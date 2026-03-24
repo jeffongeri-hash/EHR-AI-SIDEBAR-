@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     # Document Processing
     UPLOAD_DIR: str = "./uploads"
     MAX_UPLOAD_SIZE_MB: int = 50
-    SUPPORTED_FORMATS: List[str] = [".pdf", ".png", ".jpg", ".jpeg", ".tiff", ".bmp", ".webp"]
+    SUPPORTED_FORMATS: List[str] = [".pdf", ".docx", ".png", ".jpg", ".jpeg", ".tiff", ".bmp", ".webp"]
 
     # Fine-tuning
     MODELS_DIR: str = "./models"

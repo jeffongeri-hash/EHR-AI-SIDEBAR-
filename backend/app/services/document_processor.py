@@ -31,6 +31,7 @@ from app.services.ocr_service import OCRService
 # File type helpers
 _IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".tiff", ".tif", ".bmp", ".webp", ".gif"}
 _PDF_SUFFIX = ".pdf"
+_DOCX_SUFFIX = ".docx"
 
 
 class DocumentProcessor:
@@ -61,6 +62,8 @@ class DocumentProcessor:
         try:
             if suffix == _PDF_SUFFIX:
                 pages = self._process_pdf(path, ocr_engine, enhance_images, languages)
+            elif suffix == _DOCX_SUFFIX:
+                pages = self._process_docx(path)
             elif suffix in _IMAGE_SUFFIXES:
                 pages = self._process_image(path, ocr_engine, enhance_images, languages)
             else:
@@ -170,6 +173,93 @@ class DocumentProcessor:
                 confidence=conf,
             ))
         return pages
+
+    # ── DOCX pipeline ─────────────────────────────────────────────────────────
+
+    def _process_docx(self, path: Path) -> list[DocumentPage]:
+        """Extract text and tables from a .docx file using python-docx."""
+        from docx import Document as DocxDocument
+        from docx.oxml.ns import qn
+        from app.models.schemas import BoundingBox, Table, TableCell
+
+        doc = DocxDocument(str(path))
+        text_blocks: list[TextBlock] = []
+        tables: list[Table] = []
+
+        # --- Paragraphs ---
+        y_cursor = 0.0
+        for para in doc.paragraphs:
+            text = para.text.strip()
+            if not text:
+                y_cursor += 12.0
+                continue
+            is_heading = para.style.name.lower().startswith("heading")
+            font_size = 16.0 if is_heading else 12.0
+            text_blocks.append(
+                TextBlock(
+                    text=text,
+                    confidence=1.0,
+                    bbox=BoundingBox(x=0.0, y=y_cursor, width=600.0, height=font_size + 4, page=0),
+                    block_type="heading" if is_heading else "paragraph",
+                    font_size=font_size,
+                    is_bold=is_heading,
+                )
+            )
+            y_cursor += font_size + 6
+
+        # --- Tables ---
+        for tbl_idx, tbl in enumerate(doc.tables):
+            rows_data: list[list[str]] = []
+            for row in tbl.rows:
+                rows_data.append([cell.text.strip() for cell in row.cells])
+
+            if not rows_data:
+                continue
+
+            num_rows = len(rows_data)
+            num_cols = max(len(r) for r in rows_data)
+            cells: list[TableCell] = []
+            for r_idx, row in enumerate(rows_data):
+                for c_idx, cell_text in enumerate(row):
+                    cells.append(
+                        TableCell(
+                            text=cell_text,
+                            row=r_idx,
+                            col=c_idx,
+                            bbox=BoundingBox(
+                                x=float(c_idx * 120),
+                                y=float(y_cursor + r_idx * 20),
+                                width=120.0,
+                                height=20.0,
+                                page=0,
+                            ),
+                        )
+                    )
+            tables.append(
+                Table(
+                    cells=cells,
+                    rows=num_rows,
+                    cols=num_cols,
+                    bbox=BoundingBox(x=0.0, y=y_cursor, width=float(num_cols * 120), height=float(num_rows * 20), page=0),
+                    page=0,
+                )
+            )
+            y_cursor += num_rows * 20 + 10
+
+        raw_text = "\n".join(b.text for b in text_blocks)
+        # Append table text
+        for tbl in tables:
+            raw_text += "\n" + "\n".join(c.text for c in tbl.cells if c.text)
+
+        return [DocumentPage(
+            page_number=1,
+            width=612.0,
+            height=max(y_cursor, 792.0),
+            text_blocks=text_blocks,
+            tables=tables,
+            raw_text=raw_text.strip(),
+            confidence=1.0,
+        )]
 
     # ── Image pipeline ────────────────────────────────────────────────────────
 

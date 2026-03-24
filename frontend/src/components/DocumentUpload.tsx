@@ -21,6 +21,7 @@ import type { DocumentSummary } from '@/types'
 
 const ACCEPTED: Record<string, string[]> = {
   'application/pdf': ['.pdf'],
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['.docx'],
   'image/png': ['.png'],
   'image/jpeg': ['.jpg', '.jpeg'],
   'image/tiff': ['.tiff', '.tif'],
@@ -30,6 +31,7 @@ const ACCEPTED: Record<string, string[]> = {
 
 function FileIcon({ type }: { type: string }) {
   if (type.includes('pdf')) return <FileText size={16} className="text-red-500" />
+  if (type.includes('word') || type.includes('docx')) return <FileText size={16} className="text-blue-600" />
   return <Image size={16} className="text-blue-500" />
 }
 
@@ -176,7 +178,7 @@ export default function DocumentUpload() {
               {isDragActive ? 'Drop files here' : 'Upload documents'}
             </p>
             <p className="text-xs text-gray-400 mt-0.5">
-              PDF, PNG, JPEG, TIFF, BMP, WEBP · Max 50MB
+              PDF, DOCX, JPEG, PNG, TIFF, BMP, WEBP · Max 50MB
             </p>
           </div>
         </div>
