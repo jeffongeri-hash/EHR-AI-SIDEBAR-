@@ -9,6 +9,7 @@ from loguru import logger
 from app.api.documents import get_document_context
 from app.core.audit import get_audit_logger
 from app.core.auth import require_api_key
+from app.core.rate_limit import limiter
 from app.models.schemas import (
     AvailableModels,
     ChatRequest,
@@ -26,6 +27,7 @@ _llm = LLMService()
 
 
 @router.post("/", response_model=ChatResponse)
+@limiter.limit("30/minute")
 async def chat(request: ChatRequest, http_request: Request):
     """
     Send a message and receive a response.
@@ -56,18 +58,19 @@ async def chat(request: ChatRequest, http_request: Request):
 
 
 @router.post("/stream")
-async def stream_chat(request: ChatRequest):
+@limiter.limit("20/minute")
+async def stream_chat(request: Request, body: ChatRequest):
     """
     Server-Sent Events streaming chat endpoint.
     Set `stream: true` in the request body.
     """
     doc_context = ""
-    if request.document_ids:
-        doc_context = get_document_context(request.document_ids)
+    if body.document_ids:
+        doc_context = get_document_context(body.document_ids)
 
     async def event_generator():
         try:
-            async for chunk in _llm.stream_chat(request, document_context=doc_context):
+            async for chunk in _llm.stream_chat(body, document_context=doc_context):
                 yield f"data: {chunk}\n\n"
             yield "data: [DONE]\n\n"
         except Exception as exc:

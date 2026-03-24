@@ -14,6 +14,7 @@ from app.config import settings
 from app.core.audit import get_audit_logger
 from app.core.auth import require_api_key
 from app.core.encryption import get_encryption_service
+from app.core.rate_limit import limiter
 from app.models.schemas import (
     DocumentStatus,
     DocumentUploadResponse,
@@ -41,6 +42,7 @@ def _client_ip(request: Request) -> str:
 # ── Upload & process ──────────────────────────────────────────────────────────
 
 @router.post("/upload", response_model=DocumentUploadResponse)
+@limiter.limit("10/minute")
 async def upload_document(
     request: Request,
     file: UploadFile = File(...),
@@ -274,6 +276,7 @@ async def delete_document(document_id: str, request: Request):
 # ── Re-process ────────────────────────────────────────────────────────────────
 
 @router.post("/{document_id}/reprocess", response_model=DocumentUploadResponse)
+@limiter.limit("10/minute")
 async def reprocess_document(document_id: str, request: Request, req: OCRRequest):
     """Re-run OCR/layout extraction with different settings."""
     doc = _documents.get(document_id)

@@ -12,10 +12,14 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from loguru import logger
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
 
 from app.api import chat, documents, fine_tuning
 from app.api.audit_log import router as audit_router
 from app.config import settings
+from app.core.rate_limit import limiter
 from app.middleware.security_headers import SecurityHeadersMiddleware
 
 _INSECURE_SECRET = "change-this-secret-key-in-production"
@@ -104,8 +108,14 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# ── Rate limiting ─────────────────────────────────────────────────────────────
+
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
 # ── Middleware (order matters: outermost runs last on response) ───────────────
 
+app.add_middleware(SlowAPIMiddleware)                # Rate limiting enforcement
 app.add_middleware(SecurityHeadersMiddleware)        # HIPAA security headers
 app.add_middleware(GZipMiddleware, minimum_size=1000)
 app.add_middleware(

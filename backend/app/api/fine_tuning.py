@@ -5,10 +5,11 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, UploadFile, File, Form
+from fastapi import APIRouter, HTTPException, Request, UploadFile, File, Form
 from loguru import logger
 
 from app.config import settings
+from app.core.rate_limit import limiter
 from app.models.schemas import (
     FineTuneJob,
     FineTuneJobResponse,
@@ -23,7 +24,8 @@ _svc = FineTuneService()
 
 
 @router.post("/jobs", response_model=FineTuneJobResponse, status_code=201)
-async def create_and_start_job(config: TrainingConfig):
+@limiter.limit("3/minute")
+async def create_and_start_job(request: Request, config: TrainingConfig):
     """
     Create and immediately start a fine-tuning job.
 

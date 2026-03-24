@@ -70,3 +70,4 @@ celery==5.4.0
 loguru==0.7.3
 tenacity==9.0.0
 tqdm==4.67.1
+slowapi==0.1.9

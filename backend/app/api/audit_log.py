@@ -9,7 +9,7 @@ HIPAA §164.308(a)(1)(ii)(D) — Information System Activity Review
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 import csv
 import io
@@ -17,6 +17,7 @@ import json
 
 from app.core.audit import get_audit_logger
 from app.core.auth import require_api_key
+from app.core.rate_limit import limiter
 
 router = APIRouter(
     prefix="/audit",
@@ -26,7 +27,9 @@ router = APIRouter(
 
 
 @router.get("/logs")
+@limiter.limit("20/minute")
 async def list_audit_logs(
+    request: Request,
     limit: int = Query(default=100, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
     event: str | None = Query(default=None, description="Filter by event type, e.g. UPLOAD, ACCESS, AUTH_FAIL"),
@@ -50,7 +53,9 @@ async def list_audit_logs(
 
 
 @router.get("/logs/export")
+@limiter.limit("5/minute")
 async def export_audit_logs(
+    request: Request,
     fmt: str = Query(default="json", pattern="^(json|csv)$"),
 ):
     """
@@ -85,7 +90,8 @@ async def export_audit_logs(
 
 
 @router.get("/verify")
-async def verify_audit_chain():
+@limiter.limit("10/minute")
+async def verify_audit_chain(request: Request):
     """
     Verify the tamper-evident hash chain of the audit log.
 
