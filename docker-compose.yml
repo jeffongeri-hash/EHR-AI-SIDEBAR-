@@ -59,6 +59,38 @@ services:
     #           count: all
     #           capabilities: [gpu]
 
+  # ── Celery worker (fine-tuning jobs) ──────────────────────────────────────
+  celery_worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ehr-ai-celery
+    # concurrency=1: at most one GPU training job at a time
+    command: celery -A app.workers.celery_app worker --concurrency=1 --loglevel=info -Q fine_tune
+    volumes:
+      - ./backend:/app
+      - uploads:/app/uploads
+      - models:/app/models
+      - datasets:/app/datasets
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - HF_TOKEN=${HF_TOKEN:-}
+      - DATABASE_URL=sqlite+aiosqlite:///./ehr_ai.db
+      - REDIS_URL=redis://redis:6379/0
+      - DEBUG=${DEBUG:-false}
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    # Graceful shutdown: allow up to 30 min for an in-progress training job
+    # to finish before the container is force-killed on docker stop
+    stop_grace_period: 30m
+    healthcheck:
+      test: ["CMD", "celery", "-A", "app.workers.celery_app", "inspect", "ping", "-d", "celery@$$HOSTNAME"]
+      interval: 60s
+      timeout: 30s
+      retries: 3
+
   # ── Redis (task queue) ─────────────────────────────────────────────────────
   redis:
     image: redis:7-alpine
