@@ -14,6 +14,7 @@ from app.config import settings
 from app.core.audit import get_audit_logger
 from app.core.auth import require_api_key
 from app.core.encryption import get_encryption_service
+from app.core.file_validation import validate_magic_bytes
 from app.core.rate_limit import limiter
 from app.models.schemas import (
     DocumentStatus,
@@ -80,6 +81,18 @@ async def upload_document(
             status_code=413,
             detail=f"File too large ({size_mb:.1f} MB). Max: {settings.MAX_UPLOAD_SIZE_MB} MB",
         )
+
+    # Validate actual file content against declared extension (blocks renamed executables)
+    magic_ok, magic_msg = validate_magic_bytes(content, suffix)
+    if not magic_ok:
+        audit.log(
+            event="UPLOAD_REJECTED",
+            resource="document",
+            client_ip=ip,
+            user_agent=ua,
+            detail={"filename": file.filename, "reason": "magic_bytes_mismatch"},
+        )
+        raise HTTPException(status_code=415, detail=magic_msg)
 
     doc_id = str(uuid.uuid4())
     upload_path = Path(settings.UPLOAD_DIR) / f"{doc_id}{suffix}"
