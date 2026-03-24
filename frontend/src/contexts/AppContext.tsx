@@ -33,7 +33,7 @@ type Action =
   | { type: 'TOGGLE_SIDEBAR' }
 
 const initialState: AppState = {
-  activeTab: 'chat',
+  activeTab: 'home',
   conversationId: null,
   messages: [],
   selectedDocumentIds: [],

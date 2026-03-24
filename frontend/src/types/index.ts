@@ -198,7 +198,7 @@ export interface FineTuneJob {
 
 // ── UI State Types ────────────────────────────────────────────────────────────
 
-export type Tab = 'chat' | 'documents' | 'fine-tune' | 'settings'
+export type Tab = 'home' | 'documents' | 'fine-tune' | 'settings'
 
 export interface UIMessage extends ChatMessage {
   id: string

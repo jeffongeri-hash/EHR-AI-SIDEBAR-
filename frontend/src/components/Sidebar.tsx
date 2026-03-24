@@ -1,6 +1,6 @@
 import React from 'react'
 import {
-  MessageSquare,
+  LayoutDashboard,
   FileText,
   Zap,
   Settings,
@@ -13,56 +13,78 @@ import { useApp } from '@/contexts/AppContext'
 import type { Tab } from '@/types'
 
 const TABS: { id: Tab; label: string; icon: React.ReactNode }[] = [
-  { id: 'chat', label: 'Chat', icon: <MessageSquare size={18} /> },
+  { id: 'home',      label: 'Home',      icon: <LayoutDashboard size={18} /> },
   { id: 'documents', label: 'Documents', icon: <FileText size={18} /> },
   { id: 'fine-tune', label: 'Fine-Tune', icon: <Zap size={18} /> },
-  { id: 'settings', label: 'Settings', icon: <Settings size={18} /> },
+  { id: 'settings',  label: 'Settings',  icon: <Settings size={18} /> },
 ]
 
 export default function Sidebar() {
   const { state, dispatch } = useApp()
+  const open = state.isSidebarOpen
 
   return (
     <div
       className={clsx(
-        'flex flex-col border-r border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 transition-all duration-300',
-        state.isSidebarOpen ? 'w-14' : 'w-0 overflow-hidden'
+        'relative flex flex-col border-r border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 transition-all duration-300 flex-shrink-0',
+        open ? 'w-48' : 'w-14'
       )}
     >
       {/* Logo */}
-      <div className="flex items-center justify-center h-14 border-b border-gray-100 dark:border-gray-800">
-        <div className="w-8 h-8 bg-brand-500 rounded-xl flex items-center justify-center">
+      <div className={clsx(
+        'flex items-center h-14 border-b border-gray-100 dark:border-gray-800 px-3 gap-2.5 overflow-hidden'
+      )}>
+        <div className="w-8 h-8 bg-brand-500 rounded-xl flex items-center justify-center flex-shrink-0">
           <Stethoscope size={16} className="text-white" />
         </div>
+        {open && (
+          <span className="text-sm font-semibold text-gray-800 dark:text-gray-100 whitespace-nowrap">
+            EHR AI
+          </span>
+        )}
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 flex flex-col items-center gap-1 py-2">
-        {TABS.map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => dispatch({ type: 'SET_TAB', payload: tab.id })}
-            title={tab.label}
-            className={clsx(
-              'w-10 h-10 rounded-xl flex items-center justify-center transition-all',
-              state.activeTab === tab.id
-                ? 'bg-brand-500 text-white shadow-sm shadow-brand-200 dark:shadow-brand-900'
-                : 'text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800'
-            )}
-          >
-            {tab.icon}
-          </button>
-        ))}
+      <nav className="flex-1 flex flex-col gap-0.5 py-3 px-2 overflow-hidden">
+        {TABS.map((tab) => {
+          const active = state.activeTab === tab.id
+          return (
+            <button
+              key={tab.id}
+              onClick={() => dispatch({ type: 'SET_TAB', payload: tab.id })}
+              title={!open ? tab.label : undefined}
+              className={clsx(
+                'flex items-center gap-2.5 rounded-xl px-2.5 py-2 transition-all w-full text-left',
+                active
+                  ? 'bg-brand-500 text-white shadow-sm shadow-brand-200 dark:shadow-brand-900'
+                  : 'text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800'
+              )}
+            >
+              <span className="flex-shrink-0">{tab.icon}</span>
+              {open && (
+                <span className="text-sm font-medium whitespace-nowrap overflow-hidden">
+                  {tab.label}
+                </span>
+              )}
+            </button>
+          )
+        })}
       </nav>
 
-      {/* Collapse button */}
-      <div className="flex justify-center pb-3">
+      {/* Collapse toggle */}
+      <div className="px-2 pb-3">
         <button
           onClick={() => dispatch({ type: 'TOGGLE_SIDEBAR' })}
-          className="w-8 h-8 rounded-lg text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 flex items-center justify-center"
-          title="Toggle sidebar"
+          className={clsx(
+            'flex items-center gap-2 rounded-xl px-2.5 py-2 w-full text-gray-400',
+            'hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all'
+          )}
+          title={open ? 'Collapse sidebar' : 'Expand sidebar'}
         >
-          <ChevronLeft size={14} />
+          <span className="flex-shrink-0">
+            {open ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
+          </span>
+          {open && <span className="text-xs font-medium whitespace-nowrap">Collapse</span>}
         </button>
       </div>
     </div>
