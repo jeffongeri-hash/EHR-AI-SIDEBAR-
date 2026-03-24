@@ -173,6 +173,14 @@ export interface TrainingConfig {
   hf_repo_id?: string
 }
 
+export interface TrainingDataset {
+  dataset_id: string
+  filename: string
+  dataset_path: string
+  chunk_count: number
+  size_kb: number
+}
+
 export interface FineTuneJob {
   job_id: string
   config: TrainingConfig

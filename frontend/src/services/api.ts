@@ -9,6 +9,7 @@ import type {
   ModelInfo,
   ProcessedDocument,
   TrainingConfig,
+  TrainingDataset,
 } from '@/types'
 
 const BASE_URL = import.meta.env.VITE_API_URL || '/api'
@@ -143,6 +144,37 @@ export const fineTuneApi = {
 
   getRecommendedConfigs: () =>
     http.get('/fine-tune/configs/recommended').then((r) => r.data),
+
+  uploadDocument: (
+    file: File,
+    options: { chunk_size?: number; overlap?: number; format?: 'text' | 'instruction' } = {}
+  ) => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('chunk_size', String(options.chunk_size ?? 512))
+    form.append('overlap', String(options.overlap ?? 64))
+    form.append('format', options.format ?? 'text')
+    return http
+      .post<{
+        dataset_id: string
+        dataset_path: string
+        filename: string
+        chunk_count: number
+        page_count: number
+        format: string
+        preview: string
+      }>('/fine-tune/upload-document', form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 300_000,
+      })
+      .then((r) => r.data)
+  },
+
+  listDatasets: () =>
+    http.get<TrainingDataset[]>('/fine-tune/datasets').then((r) => r.data),
+
+  deleteDataset: (datasetId: string) =>
+    http.delete(`/fine-tune/datasets/${datasetId}`).then((r) => r.data),
 }
 
 // ── Health ────────────────────────────────────────────────────────────────────

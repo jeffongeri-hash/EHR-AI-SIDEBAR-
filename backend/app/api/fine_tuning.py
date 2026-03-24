@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+import os
+from pathlib import Path
+
+from fastapi import APIRouter, HTTPException, UploadFile, File, Form
 from loguru import logger
 
+from app.config import settings
 from app.models.schemas import (
     FineTuneJob,
     FineTuneJobResponse,
@@ -85,6 +89,63 @@ async def get_ehr_template():
             "Use instruction/input/output format or plain 'text' field."
         ),
     }
+
+
+@router.post("/upload-document")
+async def upload_training_document(
+    file: UploadFile = File(...),
+    chunk_size: int = Form(512),
+    overlap: int = Form(64),
+    format: str = Form("text"),  # "text" | "instruction"
+):
+    """
+    Upload a PDF, DOCX, or image document and convert it into a JSONL training
+    dataset ready for fine-tuning.
+
+    - **chunk_size**: approximate token count per training record (default 512)
+    - **overlap**: overlap in words between consecutive chunks (default 64)
+    - **format**: `text` for raw-completion style, `instruction` for instruction-following style
+    """
+    suffix = Path(file.filename or "upload").suffix.lower()
+    allowed = set(settings.SUPPORTED_FORMATS)
+    if suffix not in allowed:
+        raise HTTPException(
+            status_code=415,
+            detail=f"Unsupported file type '{suffix}'. Allowed: {sorted(allowed)}",
+        )
+
+    # Save upload to a temp path
+    tmp_path = Path(settings.UPLOAD_DIR) / f"_ft_{file.filename}"
+    try:
+        content = await file.read()
+        tmp_path.write_bytes(content)
+
+        result = _svc.ingest_document_for_training(
+            file_path=tmp_path,
+            filename=file.filename or "upload",
+            chunk_size=chunk_size,
+            overlap=overlap,
+            fmt=format,
+        )
+        return result
+    finally:
+        if tmp_path.exists():
+            tmp_path.unlink()
+
+
+@router.get("/datasets")
+async def list_training_datasets():
+    """List all JSONL datasets available for fine-tuning."""
+    return _svc.list_datasets()
+
+
+@router.delete("/datasets/{dataset_id}")
+async def delete_training_dataset(dataset_id: str):
+    """Delete a saved training dataset."""
+    deleted = _svc.delete_dataset(dataset_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Dataset {dataset_id} not found")
+    return {"message": f"Dataset {dataset_id} deleted"}
 
 
 @router.get("/configs/recommended")

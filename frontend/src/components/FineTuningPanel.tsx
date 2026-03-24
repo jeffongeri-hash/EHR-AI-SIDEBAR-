@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Zap,
   Play,
@@ -12,11 +12,14 @@ import {
   BookOpen,
   Plus,
   Trash2,
+  UploadCloud,
+  FileText,
+  Database,
 } from 'lucide-react'
 import clsx from 'clsx'
 import toast from 'react-hot-toast'
 import { fineTuneApi } from '@/services/api'
-import type { FineTuneJob, TrainingConfig, TrainingExample } from '@/types'
+import type { FineTuneJob, TrainingConfig, TrainingDataset, TrainingExample } from '@/types'
 
 const DEFAULT_CONFIG: TrainingConfig = {
   base_model: 'meta-llama/Llama-3.2-3B-Instruct',
@@ -197,6 +200,179 @@ function ExampleEditor({
   )
 }
 
+// ── Training Document Upload ───────────────────────────────────────────────────
+
+const ACCEPTED_FORMATS = '.pdf,.docx,.jpg,.jpeg,.png,.tiff,.tif,.bmp,.webp'
+
+function TrainingDocumentUpload({
+  onDatasetReady,
+}: {
+  onDatasetReady: (datasetPath: string) => void
+}) {
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [dragging, setDragging] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [chunkSize, setChunkSize] = useState(512)
+  const [fmt, setFmt] = useState<'text' | 'instruction'>('text')
+  const [datasets, setDatasets] = useState<TrainingDataset[]>([])
+  const [loadingDatasets, setLoadingDatasets] = useState(false)
+
+  const loadDatasets = async () => {
+    setLoadingDatasets(true)
+    try {
+      setDatasets(await fineTuneApi.listDatasets())
+    } finally {
+      setLoadingDatasets(false)
+    }
+  }
+
+  useEffect(() => { loadDatasets() }, [])
+
+  const uploadFile = useCallback(async (file: File) => {
+    setUploading(true)
+    try {
+      const result = await fineTuneApi.uploadDocument(file, {
+        chunk_size: chunkSize,
+        overlap: 64,
+        format: fmt,
+      })
+      toast.success(`Extracted ${result.chunk_count} training chunks from "${result.filename}"`)
+      await loadDatasets()
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Upload failed')
+    } finally {
+      setUploading(false)
+    }
+  }, [chunkSize, fmt])
+
+  const onDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault()
+    setDragging(false)
+    const file = e.dataTransfer.files[0]
+    if (file) uploadFile(file)
+  }, [uploadFile])
+
+  const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (file) uploadFile(file)
+    e.target.value = ''
+  }
+
+  const deleteDataset = async (datasetId: string) => {
+    try {
+      await fineTuneApi.deleteDataset(datasetId)
+      setDatasets((prev) => prev.filter((d) => d.dataset_id !== datasetId))
+      toast.success('Dataset deleted')
+    } catch {
+      toast.error('Failed to delete dataset')
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      {/* Upload options */}
+      <div className="grid grid-cols-2 gap-2">
+        <div>
+          <label className="text-xs text-gray-500 block mb-1">Chunk size (words)</label>
+          <input
+            type="number"
+            min={64}
+            max={2048}
+            value={chunkSize}
+            onChange={(e) => setChunkSize(Number(e.target.value))}
+            className="w-full text-xs bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded px-2 py-1.5 text-gray-700 dark:text-gray-200"
+          />
+        </div>
+        <div>
+          <label className="text-xs text-gray-500 block mb-1">Format</label>
+          <select
+            value={fmt}
+            onChange={(e) => setFmt(e.target.value as 'text' | 'instruction')}
+            className="w-full text-xs bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded px-2 py-1.5 text-gray-700 dark:text-gray-200"
+          >
+            <option value="text">Raw text (pre-train)</option>
+            <option value="instruction">Instruction format</option>
+          </select>
+        </div>
+      </div>
+
+      {/* Drop zone */}
+      <div
+        onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={onDrop}
+        onClick={() => !uploading && fileInputRef.current?.click()}
+        className={clsx(
+          'flex flex-col items-center justify-center gap-2 border-2 border-dashed rounded-lg p-4 cursor-pointer transition-colors',
+          dragging
+            ? 'border-brand-400 bg-brand-50 dark:bg-brand-900/20'
+            : 'border-gray-200 dark:border-gray-600 hover:border-brand-300 hover:bg-gray-50 dark:hover:bg-gray-800/50'
+        )}
+      >
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept={ACCEPTED_FORMATS}
+          className="hidden"
+          onChange={onFileChange}
+        />
+        {uploading ? (
+          <Loader2 size={20} className="text-brand-500 animate-spin" />
+        ) : (
+          <UploadCloud size={20} className="text-gray-400" />
+        )}
+        <div className="text-center">
+          <p className="text-xs font-medium text-gray-700 dark:text-gray-300">
+            {uploading ? 'Processing document…' : 'Drop a document to add training data'}
+          </p>
+          <p className="text-xs text-gray-400 mt-0.5">PDF, DOCX, JPEG, PNG · Max 50 MB</p>
+        </div>
+      </div>
+
+      {/* Saved datasets */}
+      {datasets.length > 0 && (
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+              Saved Datasets ({datasets.length})
+            </span>
+            <button onClick={loadDatasets} className="p-1 text-gray-400 hover:text-brand-500">
+              <RefreshCw size={11} className={loadingDatasets ? 'animate-spin' : ''} />
+            </button>
+          </div>
+          {datasets.map((ds) => (
+            <div
+              key={ds.dataset_id}
+              className="flex items-center gap-2 p-2 border border-gray-200 dark:border-gray-700 rounded-lg bg-white dark:bg-gray-800 group"
+            >
+              <Database size={13} className="text-brand-400 shrink-0" />
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-medium text-gray-700 dark:text-gray-200 truncate">{ds.filename}</p>
+                <p className="text-xs text-gray-400">{ds.chunk_count} chunks · {ds.size_kb} KB</p>
+              </div>
+              <button
+                onClick={() => onDatasetReady(ds.dataset_path)}
+                className="text-xs text-brand-500 hover:text-brand-600 font-medium shrink-0"
+                title="Use this dataset for training"
+              >
+                Use
+              </button>
+              <button
+                onClick={() => deleteDataset(ds.dataset_id)}
+                className="p-0.5 text-gray-300 hover:text-red-500 shrink-0"
+              >
+                <Trash2 size={11} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
 export default function FineTuningPanel() {
   const [config, setConfig] = useState<TrainingConfig>(DEFAULT_CONFIG)
   const [jobs, setJobs] = useState<FineTuneJob[]>([])
@@ -346,6 +522,22 @@ export default function FineTuningPanel() {
                   {label}
                 </label>
               ))}
+            </div>
+
+            {/* Training document upload */}
+            <div>
+              <div className="flex items-center gap-1.5 mb-2">
+                <FileText size={12} className="text-brand-500" />
+                <span className="text-xs font-semibold text-gray-600 dark:text-gray-300">
+                  Upload Training Documents
+                </span>
+              </div>
+              <TrainingDocumentUpload
+                onDatasetReady={(path) => {
+                  setConfig((c) => ({ ...c, dataset_path: path }))
+                  toast.success('Dataset path set — ready to train!')
+                }}
+              />
             </div>
 
             {/* Dataset path alternative */}

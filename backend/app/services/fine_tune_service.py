@@ -26,6 +26,7 @@ from typing import Optional
 from loguru import logger
 
 from app.config import settings
+from app.services.document_processor import DocumentProcessor
 from app.models.schemas import (
     FineTuneJob,
     FineTuneJobResponse,
@@ -304,6 +305,110 @@ class FineTuneService:
                     ),
                 })
         return result
+
+    # ── Document ingestion ────────────────────────────────────────────────────
+
+    def ingest_document_for_training(
+        self,
+        file_path: str | Path,
+        filename: str,
+        chunk_size: int = 512,
+        overlap: int = 64,
+        fmt: str = "text",
+    ) -> dict:
+        """
+        Process a document through the OCR/extraction pipeline, chunk the text,
+        and save a JSONL dataset file in settings.DATASETS_DIR.
+
+        Returns metadata dict with dataset_id, dataset_path, chunk_count, preview.
+        """
+        path = Path(file_path)
+        processor = DocumentProcessor()
+        doc = processor.process(path)
+
+        if not doc.full_text.strip():
+            raise ValueError("No text could be extracted from the document.")
+
+        # Chunk the full text
+        words = doc.full_text.split()
+        chunks: list[str] = []
+        step = max(1, chunk_size - overlap)
+        i = 0
+        while i < len(words):
+            chunk_words = words[i: i + chunk_size]
+            chunks.append(" ".join(chunk_words))
+            i += step
+
+        # Build JSONL records
+        records: list[dict] = []
+        for chunk in chunks:
+            if not chunk.strip():
+                continue
+            if fmt == "instruction":
+                records.append({
+                    "instruction": "Summarise or answer questions about the following medical document excerpt.",
+                    "input": chunk,
+                    "output": "",  # user fills in or uses LLM to generate
+                    "text": (
+                        f"<|user|>\nSummarise or answer questions about the following medical document excerpt.\n\n"
+                        f"Input: {chunk}\n<|assistant|>\n"
+                    ),
+                })
+            else:
+                records.append({"text": chunk})
+
+        # Save to datasets dir
+        dataset_id = str(uuid.uuid4())[:8]
+        stem = Path(filename).stem[:40]
+        dataset_filename = f"{stem}_{dataset_id}.jsonl"
+        datasets_dir = Path(settings.DATASETS_DIR)
+        datasets_dir.mkdir(parents=True, exist_ok=True)
+        dataset_path = datasets_dir / dataset_filename
+
+        with open(dataset_path, "w", encoding="utf-8") as f:
+            for rec in records:
+                f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+        logger.info(f"Saved training dataset: {dataset_path} ({len(records)} chunks)")
+
+        return {
+            "dataset_id": dataset_id,
+            "dataset_path": str(dataset_path),
+            "filename": filename,
+            "chunk_count": len(records),
+            "page_count": doc.metadata.page_count,
+            "format": fmt,
+            "preview": chunks[0][:300] if chunks else "",
+        }
+
+    def list_datasets(self) -> list[dict]:
+        """List all JSONL files in the datasets directory."""
+        datasets_dir = Path(settings.DATASETS_DIR)
+        result = []
+        if not datasets_dir.exists():
+            return result
+        for f in sorted(datasets_dir.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True):
+            try:
+                line_count = sum(1 for _ in open(f, encoding="utf-8"))
+            except Exception:
+                line_count = 0
+            result.append({
+                "dataset_id": f.stem.rsplit("_", 1)[-1] if "_" in f.stem else f.stem,
+                "filename": f.name,
+                "dataset_path": str(f),
+                "chunk_count": line_count,
+                "size_kb": round(f.stat().st_size / 1024, 1),
+            })
+        return result
+
+    def delete_dataset(self, dataset_id: str) -> bool:
+        """Delete a dataset file by its ID (last segment of stem)."""
+        datasets_dir = Path(settings.DATASETS_DIR)
+        for f in datasets_dir.glob("*.jsonl"):
+            if f.stem.endswith(dataset_id):
+                f.unlink()
+                return True
+        return False
 
     @staticmethod
     def prepare_ehr_dataset_template() -> list[TrainingExample]:
