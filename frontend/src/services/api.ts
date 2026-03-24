@@ -1,0 +1,152 @@
+import axios, { AxiosInstance } from 'axios'
+import type {
+  ChatRequest,
+  ChatResponse,
+  ConversationHistory,
+  DocumentSummary,
+  DocumentUploadResponse,
+  FineTuneJob,
+  ModelInfo,
+  ProcessedDocument,
+  TrainingConfig,
+} from '@/types'
+
+const BASE_URL = import.meta.env.VITE_API_URL || '/api'
+
+const http: AxiosInstance = axios.create({
+  baseURL: BASE_URL,
+  timeout: 120_000,
+})
+
+// ── Chat ──────────────────────────────────────────────────────────────────────
+
+export const chatApi = {
+  send: (req: ChatRequest) =>
+    http.post<ChatResponse>('/chat/', req).then((r) => r.data),
+
+  getConversation: (id: string) =>
+    http.get<ConversationHistory>(`/chat/conversations/${id}`).then((r) => r.data),
+
+  clearConversation: (id: string) =>
+    http.delete(`/chat/conversations/${id}`).then((r) => r.data),
+
+  listModels: () =>
+    http.get<{ models: ModelInfo[] }>('/chat/models').then((r) => r.data.models),
+
+  /** Returns an EventSource for SSE streaming. */
+  streamChat: (req: ChatRequest): EventSource => {
+    // Build query string for GET-based SSE (or POST via fetch for full support)
+    const url = `${BASE_URL}/chat/stream`
+    // Use fetch + ReadableStream for POST SSE
+    return new EventSource(url)
+  },
+
+  /** POST-based streaming using fetch ReadableStream */
+  streamChatFetch: async function* (
+    req: ChatRequest,
+    signal?: AbortSignal
+  ): AsyncGenerator<string> {
+    const response = await fetch(`${BASE_URL}/chat/stream`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(req),
+      signal,
+    })
+
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    if (!response.body) return
+
+    const reader = response.body.getReader()
+    const decoder = new TextDecoder()
+
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      const text = decoder.decode(value, { stream: true })
+      const lines = text.split('\n')
+      for (const line of lines) {
+        if (line.startsWith('data: ')) {
+          const data = line.slice(6)
+          if (data === '[DONE]') return
+          if (data.startsWith('[ERROR]')) throw new Error(data.slice(8))
+          yield data
+        }
+      }
+    }
+  },
+}
+
+// ── Documents ─────────────────────────────────────────────────────────────────
+
+export const documentsApi = {
+  upload: (
+    file: File,
+    options: {
+      ocr_engine?: string
+      enhance_images?: boolean
+      languages?: string
+      extract_tables?: boolean
+    } = {}
+  ) => {
+    const form = new FormData()
+    form.append('file', file)
+    form.append('ocr_engine', options.ocr_engine || 'auto')
+    form.append('enhance_images', String(options.enhance_images ?? true))
+    form.append('languages', options.languages || 'en')
+    form.append('extract_tables', String(options.extract_tables ?? true))
+    return http
+      .post<DocumentUploadResponse>('/documents/upload', form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 300_000,
+      })
+      .then((r) => r.data)
+  },
+
+  list: () =>
+    http.get<DocumentSummary[]>('/documents/').then((r) => r.data),
+
+  get: (id: string) =>
+    http.get<ProcessedDocument>(`/documents/${id}`).then((r) => r.data),
+
+  getText: (id: string, page?: number) =>
+    http
+      .get<{ text: string }>(`/documents/${id}/text`, { params: { page } })
+      .then((r) => r.data.text),
+
+  getTables: (id: string) =>
+    http.get(`/documents/${id}/tables`).then((r) => r.data),
+
+  delete: (id: string) =>
+    http.delete(`/documents/${id}`).then((r) => r.data),
+}
+
+// ── Fine-Tuning ───────────────────────────────────────────────────────────────
+
+export const fineTuneApi = {
+  createJob: (config: TrainingConfig) =>
+    http.post<{ job_id: string; status: string; message: string }>('/fine-tune/jobs', config).then((r) => r.data),
+
+  listJobs: () =>
+    http.get<FineTuneJob[]>('/fine-tune/jobs').then((r) => r.data),
+
+  getJob: (id: string) =>
+    http.get<FineTuneJob>(`/fine-tune/jobs/${id}`).then((r) => r.data),
+
+  cancelJob: (id: string) =>
+    http.delete(`/fine-tune/jobs/${id}`).then((r) => r.data),
+
+  listTrainedModels: () =>
+    http.get<Array<{ name: string; path: string; size_mb: number }>>('/fine-tune/models').then((r) => r.data),
+
+  getEHRTemplate: () =>
+    http.get('/fine-tune/templates/ehr').then((r) => r.data),
+
+  getRecommendedConfigs: () =>
+    http.get('/fine-tune/configs/recommended').then((r) => r.data),
+}
+
+// ── Health ────────────────────────────────────────────────────────────────────
+
+export const healthApi = {
+  check: () => http.get('/health').then((r) => r.data),
+}

@@ -1,0 +1,92 @@
+"""Chat API endpoints with streaming support."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, HTTPException
+from fastapi.responses import StreamingResponse
+from loguru import logger
+
+from app.api.documents import get_document_context
+from app.models.schemas import (
+    AvailableModels,
+    ChatRequest,
+    ChatResponse,
+    ConversationHistory,
+)
+from app.services.llm_service import LLMService
+
+router = APIRouter(prefix="/chat", tags=["Chat"])
+_llm = LLMService()
+
+
+@router.post("/", response_model=ChatResponse)
+async def chat(request: ChatRequest):
+    """
+    Send a message and receive a response.
+
+    Attach document IDs via `document_ids` to include their extracted text as context.
+    """
+    # Gather document context
+    doc_context = ""
+    if request.document_ids:
+        doc_context = get_document_context(request.document_ids)
+
+    try:
+        response = await _llm.chat(request, document_context=doc_context)
+        if doc_context:
+            response.document_context = request.document_ids
+        return response
+    except Exception as exc:
+        logger.exception(f"Chat error: {exc}")
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@router.post("/stream")
+async def stream_chat(request: ChatRequest):
+    """
+    Server-Sent Events streaming chat endpoint.
+    Set `stream: true` in the request body.
+    """
+    doc_context = ""
+    if request.document_ids:
+        doc_context = get_document_context(request.document_ids)
+
+    async def event_generator():
+        try:
+            async for chunk in _llm.stream_chat(request, document_context=doc_context):
+                yield f"data: {chunk}\n\n"
+            yield "data: [DONE]\n\n"
+        except Exception as exc:
+            logger.exception(f"Stream error: {exc}")
+            yield f"data: [ERROR] {exc}\n\n"
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+@router.get("/conversations/{conversation_id}", response_model=ConversationHistory)
+async def get_conversation(conversation_id: str):
+    """Retrieve the full message history for a conversation."""
+    history = _llm.get_conversation(conversation_id)
+    if not history:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return history
+
+
+@router.delete("/conversations/{conversation_id}")
+async def clear_conversation(conversation_id: str):
+    """Delete a conversation's history."""
+    deleted = _llm.clear_conversation(conversation_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    return {"message": f"Conversation {conversation_id} cleared"}
+
+
+@router.get("/models", response_model=AvailableModels)
+async def list_models():
+    """Return all available LLM models (Claude + local Ollama models)."""
+    models = await _llm.list_all_models()
+    return AvailableModels(models=models)
