@@ -5,6 +5,7 @@ Entry point for the application.
 Run with:  uvicorn main:app --reload --port 8000
 """
 
+import sys
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -17,20 +18,73 @@ from app.api.audit_log import router as audit_router
 from app.config import settings
 from app.middleware.security_headers import SecurityHeadersMiddleware
 
+_INSECURE_SECRET = "change-this-secret-key-in-production"
+
+
+def _validate_startup_security() -> None:
+    """
+    Enforce safe production defaults at startup.
+    Logs warnings in DEBUG mode; hard-exits in production so misconfigured
+    deployments never handle real PHI.
+    """
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    # 1. Secret key must be changed from the placeholder
+    if settings.SECRET_KEY == _INSECURE_SECRET:
+        msg = "SECRET_KEY is still the default placeholder — set a strong random value in .env"
+        if settings.DEBUG:
+            warnings.append(msg)
+        else:
+            errors.append(msg)
+
+    # 2. Encryption enabled but no key supplied → cannot encrypt anything
+    if settings.ENCRYPT_UPLOADS and not settings.EHR_ENCRYPTION_KEY:
+        msg = (
+            "ENCRYPT_UPLOADS=true but EHR_ENCRYPTION_KEY is not set. "
+            "Generate one with: python -c \"import secrets,base64; "
+            "print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())\""
+        )
+        if settings.DEBUG:
+            warnings.append(msg)
+        else:
+            errors.append(msg)
+
+    # 3. No API key means all endpoints are open — acceptable only in dev
+    if not settings.EHR_API_KEY:
+        warnings.append(
+            "EHR_API_KEY is not set — all API endpoints are unauthenticated. "
+            "This is acceptable for local development only."
+        )
+
+    for w in warnings:
+        logger.warning(f"[SECURITY] {w}")
+
+    if errors:
+        for e in errors:
+            logger.critical(f"[SECURITY] {e}")
+        logger.critical(
+            "Refusing to start: insecure configuration detected in production mode. "
+            "Fix the above errors or set DEBUG=true for local development."
+        )
+        sys.exit(1)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    _validate_startup_security()
+
     logger.info(f"Starting {settings.APP_NAME} v{settings.APP_VERSION}")
     logger.info(f"Upload directory: {settings.UPLOAD_DIR}")
     logger.info(f"Models directory: {settings.MODELS_DIR}")
 
     # Log HIPAA security posture at startup
-    enc_on = getattr(settings, "ENCRYPT_UPLOADS", False)
-    api_key_set = bool(getattr(settings, "EHR_API_KEY", None))
-    audit_path = getattr(settings, "AUDIT_LOG_PATH", "./audit.jsonl")
+    enc_on = settings.ENCRYPT_UPLOADS
+    api_key_set = bool(settings.EHR_API_KEY)
+    audit_path = settings.AUDIT_LOG_PATH
 
-    logger.info(f"Encryption at rest:  {'ENABLED' if enc_on else 'DISABLED (set ENCRYPT_UPLOADS=true)'}")
-    logger.info(f"API key auth:        {'ENABLED' if api_key_set else 'DISABLED (set EHR_API_KEY for production)'}")
+    logger.info(f"Encryption at rest:  {'ENABLED' if enc_on else 'DISABLED'}")
+    logger.info(f"API key auth:        {'ENABLED' if api_key_set else 'DISABLED (dev only)'}")
     logger.info(f"HIPAA audit log:     {audit_path}")
 
     yield
