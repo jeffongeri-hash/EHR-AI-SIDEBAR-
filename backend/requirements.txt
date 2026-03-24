@@ -60,6 +60,9 @@ sqlalchemy==2.0.38
 aiosqlite==0.20.0
 redis==5.2.1
 
+# Security & Encryption (HIPAA compliance)
+cryptography==44.0.2
+
 # Utilities
 python-jose[cryptography]==3.3.0
 passlib[bcrypt]==1.7.4

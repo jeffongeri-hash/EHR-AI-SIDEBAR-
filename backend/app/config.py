@@ -41,9 +41,20 @@ class Settings(BaseSettings):
     # Redis (for task queue)
     REDIS_URL: str = "redis://localhost:6379/0"
 
-    # Security
+    # Security — HIPAA compliance
     SECRET_KEY: str = "change-this-secret-key-in-production"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+
+    # API key protecting all PHI endpoints (set in .env)
+    EHR_API_KEY: Optional[str] = None
+
+    # AES-256-GCM encryption of uploaded documents at rest
+    # Generate: python -c "import secrets,base64; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"
+    EHR_ENCRYPTION_KEY: Optional[str] = None
+    ENCRYPT_UPLOADS: bool = False   # set to true in production
+
+    # HIPAA audit log path (append-only JSONL)
+    AUDIT_LOG_PATH: str = "./audit.jsonl"
 
     class Config:
         env_file = ".env"

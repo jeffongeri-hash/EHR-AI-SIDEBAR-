@@ -19,6 +19,15 @@ const http: AxiosInstance = axios.create({
   timeout: 120_000,
 })
 
+// Attach the EHR API key (stored by SettingsPanel) to every request
+http.interceptors.request.use((config) => {
+  const key = localStorage.getItem('ehr_api_key')
+  if (key) {
+    config.headers['X-API-Key'] = key
+  }
+  return config
+})
+
 // ── Chat ──────────────────────────────────────────────────────────────────────
 
 export const chatApi = {

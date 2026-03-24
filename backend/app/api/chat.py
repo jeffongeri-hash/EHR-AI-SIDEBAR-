@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from loguru import logger
 
 from app.api.documents import get_document_context
+from app.core.audit import get_audit_logger
+from app.core.auth import require_api_key
 from app.models.schemas import (
     AvailableModels,
     ChatRequest,
@@ -15,12 +17,16 @@ from app.models.schemas import (
 )
 from app.services.llm_service import LLMService
 
-router = APIRouter(prefix="/chat", tags=["Chat"])
+router = APIRouter(
+    prefix="/chat",
+    tags=["Chat"],
+    dependencies=[Depends(require_api_key)],
+)
 _llm = LLMService()
 
 
 @router.post("/", response_model=ChatResponse)
-async def chat(request: ChatRequest):
+async def chat(request: ChatRequest, http_request: Request):
     """
     Send a message and receive a response.
 
@@ -30,6 +36,14 @@ async def chat(request: ChatRequest):
     doc_context = ""
     if request.document_ids:
         doc_context = get_document_context(request.document_ids)
+        get_audit_logger().log(
+            event="CHAT",
+            resource="document",
+            resource_id=",".join(request.document_ids),
+            client_ip=http_request.client.host if http_request.client else "unknown",
+            user_agent=http_request.headers.get("user-agent", ""),
+            detail={"model": request.model_name, "doc_count": len(request.document_ids)},
+        )
 
     try:
         response = await _llm.chat(request, document_context=doc_context)
