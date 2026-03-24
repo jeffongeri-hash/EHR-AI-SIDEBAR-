@@ -35,7 +35,7 @@ from passlib.context import CryptContext
 from sqlalchemy import select
 
 from app.config import settings
-from app.core.audit import get_audit_logger
+from app.core.audit import get_audit_logger, set_audit_user
 from app.db.base import get_session
 from app.db.models import UserRow
 
@@ -179,6 +179,8 @@ async def get_current_user(
             user_id: str = payload["sub"]
             username: str = payload["username"]
             role: str = payload["role"]
+            # Bind identity to audit context for this request
+            set_audit_user(user_id, username)
             audit.log(
                 event="AUTH_OK",
                 client_ip=client_ip,
@@ -238,6 +240,7 @@ async def get_current_user(
                 detail="Invalid API key",
             )
 
+        set_audit_user("service-account", "service-account")
         audit.log(
             event="AUTH_OK",
             client_ip=client_ip,

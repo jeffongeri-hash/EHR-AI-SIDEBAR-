@@ -32,6 +32,7 @@ from __future__ import annotations
 import hashlib
 import json
 import threading
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -41,6 +42,22 @@ from loguru import logger
 # ── Constants ─────────────────────────────────────────────────────────────────
 
 GENESIS_HASH = "0" * 64   # sentinel hash for the very first log entry
+
+# Default maximum log file size before rotation (bytes).  Override via config.
+_DEFAULT_MAX_BYTES = 50 * 1024 * 1024   # 50 MB
+
+# ── Per-request user context ───────────────────────────────────────────────────
+# Set this at authentication time; the audit logger reads it automatically so
+# every log entry carries user identity without modifying each call site.
+
+_audit_user_id: ContextVar[str] = ContextVar("audit_user_id", default="anonymous")
+_audit_username: ContextVar[str] = ContextVar("audit_username", default="anonymous")
+
+
+def set_audit_user(user_id: str, username: str) -> None:
+    """Call once per request after authentication to bind user identity to the log."""
+    _audit_user_id.set(user_id)
+    _audit_username.set(username)
 
 
 # ── Core logger ───────────────────────────────────────────────────────────────
@@ -65,13 +82,41 @@ class AuditLogger:
     }
     """
 
-    def __init__(self, log_path: str | Path) -> None:
+    def __init__(
+        self,
+        log_path: str | Path,
+        max_bytes: int = _DEFAULT_MAX_BYTES,
+    ) -> None:
         self._path = Path(log_path)
         self._path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
+        self._max_bytes = max_bytes
         self._prev_hash = self._read_last_hash()
 
     # ── Internal ──────────────────────────────────────────────────────────────
+
+    def _rotate_if_needed(self) -> None:
+        """
+        Rotate the log file if it exceeds max_bytes.
+
+        The current file is renamed to  <stem>.<YYYY-MM-DDTHH-MM-SS>.<ext>
+        and a fresh file is started.  The hash chain resets to GENESIS_HASH
+        for the new segment — this is intentional and documented.
+
+        HIPAA requires retention of rotated files for 6 years.
+        Configure log shipping (e.g. to S3, CloudWatch, or a SIEM) to
+        automatically archive rotated files off-system.
+        """
+        if not self._path.exists():
+            return
+        if self._path.stat().st_size < self._max_bytes:
+            return
+
+        ts = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H-%M-%S")
+        rotated = self._path.with_stem(f"{self._path.stem}.{ts}")
+        self._path.rename(rotated)
+        logger.info(f"[audit] Rotated log → {rotated}")
+        self._prev_hash = GENESIS_HASH
 
     def _read_last_hash(self) -> str:
         """Read the entry_hash of the last line in the log file."""
@@ -117,10 +162,20 @@ class AuditLogger:
         detail: dict[str, Any] | None = None,
     ) -> None:
         """Append one audit entry to the log file."""
+        # Pull user identity from the per-request context variable
+        user_id = _audit_user_id.get()
+        username = _audit_username.get()
+
         with self._lock:
+            # Rotate before writing if the file is too large
+            self._rotate_if_needed()
+
             entry: dict[str, Any] = {
                 "ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
                 "event": event,
+                # User identity — HIPAA §164.312(b) requires tracking who
+                "user_id": user_id,
+                "username": username,
                 "resource": resource,
                 "resource_id": resource_id,
                 "filename": filename,
@@ -137,6 +192,7 @@ class AuditLogger:
             line = json.dumps(entry, separators=(",", ":")) + "\n"
             with open(self._path, "a", encoding="utf-8") as f:
                 f.write(line)
+                f.flush()  # ensure the write is flushed to OS buffers immediately
 
             self._prev_hash = entry["entry_hash"]
 
