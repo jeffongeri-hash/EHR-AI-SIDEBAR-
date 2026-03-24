@@ -37,21 +37,21 @@ async def create_and_start_job(request: Request, config: TrainingConfig):
     - **load_in_4bit**: 4-bit NF4 quantization (QLoRA)
     - **push_to_hub**: push trained adapter to HuggingFace Hub
     """
-    job = _svc.create_job(config)
-    response = _svc.start_job(job.job_id)
+    job = await _svc.create_job(config)
+    response = await _svc.start_job(job.job_id)
     return response
 
 
 @router.get("/jobs", response_model=list[FineTuneJob])
 async def list_jobs():
     """List all fine-tuning jobs."""
-    return _svc.list_jobs()
+    return await _svc.list_jobs()
 
 
 @router.get("/jobs/{job_id}", response_model=FineTuneJob)
 async def get_job(job_id: str):
     """Get details and progress of a specific fine-tuning job."""
-    job = _svc.get_job(job_id)
+    job = await _svc.get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
     return job
@@ -60,7 +60,7 @@ async def get_job(job_id: str):
 @router.delete("/jobs/{job_id}")
 async def cancel_job(job_id: str):
     """Cancel a running or queued fine-tuning job."""
-    cancelled = _svc.cancel_job(job_id)
+    cancelled = await _svc.cancel_job(job_id)
     if not cancelled:
         raise HTTPException(
             status_code=400,

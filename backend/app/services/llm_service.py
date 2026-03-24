@@ -23,6 +23,7 @@ from tenacity import retry, stop_after_attempt, wait_exponential
 
 from app.config import settings
 from app.core.token_counter import check_context_fits, estimate_tokens
+from app.db.repositories import ConversationRepository
 from app.models.schemas import (
     ChatMessage,
     ChatRequest,
@@ -33,8 +34,8 @@ from app.models.schemas import (
     ModelProvider,
 )
 
-# ── In-memory conversation store (replace with DB in production) ─────────────
-_conversations: dict[str, ConversationHistory] = {}
+# ── Conversation repository (persistent DB store) ─────────────────────────────
+_conv_repo = ConversationRepository()
 
 # ── Context window limits per model (tokens) ─────────────────────────────────
 _CONTEXT_WINDOWS: dict[str, int] = {
@@ -93,7 +94,7 @@ class ClaudeProvider(BaseLLMProvider):
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=10))
     async def chat(self, request: ChatRequest, context: str = "") -> ChatResponse:
         model = request.model_name or settings.CLAUDE_MODEL
-        messages = self._build_messages(request, context)
+        messages = await self._build_messages(request, context)
         system = request.system_prompt or EHR_SYSTEM_PROMPT
 
         ctx_window = _CONTEXT_WINDOWS.get(model, _DEFAULT_CONTEXT_WINDOW)
@@ -124,7 +125,7 @@ class ClaudeProvider(BaseLLMProvider):
         self, request: ChatRequest, context: str = ""
     ) -> AsyncGenerator[str, None]:
         model = request.model_name or settings.CLAUDE_MODEL
-        messages = self._build_messages(request, context)
+        messages = await self._build_messages(request, context)
         system = request.system_prompt or EHR_SYSTEM_PROMPT
 
         ctx_window = _CONTEXT_WINDOWS.get(model, _DEFAULT_CONTEXT_WINDOW)
@@ -161,13 +162,17 @@ class ClaudeProvider(BaseLLMProvider):
     # ── helpers ───────────────────────────────────────────────────────────────
 
     @staticmethod
-    def _build_messages(request: ChatRequest, context: str) -> list[dict]:
-        history = _conversations.get(request.conversation_id, ConversationHistory(
-            conversation_id=request.conversation_id or "",
-            messages=[],
-            created_at=datetime.utcnow(),
-            updated_at=datetime.utcnow(),
-        ))
+    async def _build_messages(request: ChatRequest, context: str) -> list[dict]:
+        history = None
+        if request.conversation_id:
+            history = await _conv_repo.get(request.conversation_id)
+        if history is None:
+            history = ConversationHistory(
+                conversation_id=request.conversation_id or "",
+                messages=[],
+                created_at=datetime.utcnow(),
+                updated_at=datetime.utcnow(),
+            )
 
         msgs: list[dict] = []
         for msg in history.messages[-20:]:  # keep last 20 turns
@@ -205,7 +210,7 @@ class OllamaProvider(BaseLLMProvider):
     @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=8))
     async def chat(self, request: ChatRequest, context: str = "") -> ChatResponse:
         model = request.model_name or settings.OLLAMA_DEFAULT_MODEL
-        messages = self._build_messages(request, context)
+        messages = await self._build_messages(request, context)
 
         ctx_window = _CONTEXT_WINDOWS.get(model, _DEFAULT_CONTEXT_WINDOW)
         check_context_fits(
@@ -247,7 +252,7 @@ class OllamaProvider(BaseLLMProvider):
         self, request: ChatRequest, context: str = ""
     ) -> AsyncGenerator[str, None]:
         model = request.model_name or settings.OLLAMA_DEFAULT_MODEL
-        messages = self._build_messages(request, context)
+        messages = await self._build_messages(request, context)
 
         ctx_window = _CONTEXT_WINDOWS.get(model, _DEFAULT_CONTEXT_WINDOW)
         check_context_fits(
@@ -298,14 +303,15 @@ class OllamaProvider(BaseLLMProvider):
             return []
 
     @staticmethod
-    def _build_messages(request: ChatRequest, context: str) -> list[dict]:
+    async def _build_messages(request: ChatRequest, context: str) -> list[dict]:
         msgs: list[dict] = [
             {"role": "system", "content": request.system_prompt or EHR_SYSTEM_PROMPT}
         ]
-        history = _conversations.get(request.conversation_id)
-        if history:
-            for msg in history.messages[-18:]:
-                msgs.append({"role": msg.role.value, "content": msg.content})
+        if request.conversation_id:
+            history = await _conv_repo.get(request.conversation_id)
+            if history:
+                for msg in history.messages[-18:]:
+                    msgs.append({"role": msg.role.value, "content": msg.content})
 
         user_content = request.message
         if context:
@@ -339,7 +345,7 @@ class LLMService:
         response = await provider.chat(request, document_context)
 
         # Persist conversation
-        self._update_history(request, response)
+        await self._update_history(request, response)
         return response
 
     async def stream_chat(
@@ -361,35 +367,32 @@ class LLMService:
             message=ChatMessage(role=MessageRole.ASSISTANT, content=full_content),
             model_used=request.model_name or "unknown",
         )
-        self._update_history(request, synthetic_response)
+        await self._update_history(request, synthetic_response)
 
     async def list_all_models(self) -> list[ModelInfo]:
         claude = await self._get_provider(ModelProvider.CLAUDE).list_models()
         ollama = await self._get_provider(ModelProvider.OLLAMA).list_models()
         return claude + ollama
 
-    def get_conversation(self, conv_id: str) -> Optional[ConversationHistory]:
-        return _conversations.get(conv_id)
+    async def get_conversation(self, conv_id: str) -> Optional[ConversationHistory]:
+        return await _conv_repo.get(conv_id)
 
-    def clear_conversation(self, conv_id: str) -> bool:
-        if conv_id in _conversations:
-            del _conversations[conv_id]
-            return True
-        return False
+    async def clear_conversation(self, conv_id: str) -> bool:
+        return await _conv_repo.delete(conv_id)
 
     # ── private ───────────────────────────────────────────────────────────────
 
     @staticmethod
-    def _update_history(request: ChatRequest, response: ChatResponse) -> None:
+    async def _update_history(request: ChatRequest, response: ChatResponse) -> None:
         conv_id = response.conversation_id
-        if conv_id not in _conversations:
-            _conversations[conv_id] = ConversationHistory(
+        history = await _conv_repo.get(conv_id)
+        if history is None:
+            history = ConversationHistory(
                 conversation_id=conv_id,
                 messages=[],
                 created_at=datetime.utcnow(),
                 updated_at=datetime.utcnow(),
             )
-        history = _conversations[conv_id]
         history.messages.append(ChatMessage(role=MessageRole.USER, content=request.message))
         history.messages.append(response.message)
         history.updated_at = datetime.utcnow()
@@ -397,3 +400,4 @@ class LLMService:
             for did in request.document_ids:
                 if did not in history.document_ids:
                     history.document_ids.append(did)
+        await _conv_repo.save(history)

@@ -37,7 +37,7 @@ async def chat(request: ChatRequest, http_request: Request):
     # Gather document context
     doc_context = ""
     if request.document_ids:
-        doc_context = get_document_context(request.document_ids)
+        doc_context = await get_document_context(request.document_ids)
         get_audit_logger().log(
             event="CHAT",
             resource="document",
@@ -66,7 +66,7 @@ async def stream_chat(request: Request, body: ChatRequest):
     """
     doc_context = ""
     if body.document_ids:
-        doc_context = get_document_context(body.document_ids)
+        doc_context = await get_document_context(body.document_ids)
 
     async def event_generator():
         try:
@@ -87,7 +87,7 @@ async def stream_chat(request: Request, body: ChatRequest):
 @router.get("/conversations/{conversation_id}", response_model=ConversationHistory)
 async def get_conversation(conversation_id: str):
     """Retrieve the full message history for a conversation."""
-    history = _llm.get_conversation(conversation_id)
+    history = await _llm.get_conversation(conversation_id)
     if not history:
         raise HTTPException(status_code=404, detail="Conversation not found")
     return history
@@ -96,7 +96,7 @@ async def get_conversation(conversation_id: str):
 @router.delete("/conversations/{conversation_id}")
 async def clear_conversation(conversation_id: str):
     """Delete a conversation's history."""
-    deleted = _llm.clear_conversation(conversation_id)
+    deleted = await _llm.clear_conversation(conversation_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Conversation not found")
     return {"message": f"Conversation {conversation_id} cleared"}

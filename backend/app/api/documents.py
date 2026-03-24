@@ -16,6 +16,7 @@ from app.core.auth import require_api_key
 from app.core.encryption import get_encryption_service
 from app.core.file_validation import validate_magic_bytes
 from app.core.rate_limit import limiter
+from app.db.repositories import DocumentRepository
 from app.models.schemas import (
     DocumentStatus,
     DocumentUploadResponse,
@@ -31,8 +32,7 @@ router = APIRouter(
     dependencies=[Depends(require_api_key)],
 )
 
-# In-memory document store (replace with DB in production)
-_documents: dict[str, ProcessedDocument] = {}
+_repo = DocumentRepository()
 _processor = DocumentProcessor()
 
 
@@ -127,7 +127,7 @@ async def upload_document(
         except Exception as exc:
             logger.error(f"Encryption failed for {doc_id}: {exc}")
 
-    _documents[doc_id] = doc
+    await _repo.save(doc)
 
     audit.log(
         event="UPLOAD",
@@ -163,7 +163,7 @@ async def upload_document(
 @router.get("/{document_id}", response_model=ProcessedDocument)
 async def get_document(document_id: str, request: Request):
     """Return the full processed document including extracted text and layout."""
-    doc = _documents.get(document_id)
+    doc = await _repo.get(document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
@@ -181,7 +181,7 @@ async def get_document(document_id: str, request: Request):
 @router.get("/{document_id}/text")
 async def get_document_text(document_id: str, request: Request, page: Optional[int] = None):
     """Return extracted plain text, optionally filtered to a single page."""
-    doc = _documents.get(document_id)
+    doc = await _repo.get(document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
@@ -209,7 +209,7 @@ async def get_document_text(document_id: str, request: Request, page: Optional[i
 @router.get("/{document_id}/tables")
 async def get_document_tables(document_id: str, request: Request):
     """Return all tables extracted from the document."""
-    doc = _documents.get(document_id)
+    doc = await _repo.get(document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
@@ -243,6 +243,7 @@ async def list_documents(request: Request):
         client_ip=_client_ip(request),
         user_agent=request.headers.get("user-agent", ""),
     )
+    docs = await _repo.list_all()
     return [
         {
             "document_id": d.document_id,
@@ -251,14 +252,14 @@ async def list_documents(request: Request):
             "status": d.status.value,
             "created_at": d.metadata.created_at.isoformat(),
         }
-        for d in _documents.values()
+        for d in docs
     ]
 
 
 @router.delete("/{document_id}")
 async def delete_document(document_id: str, request: Request):
     """Delete a document and its uploaded file (plaintext and encrypted)."""
-    doc = _documents.get(document_id)
+    doc = await _repo.get(document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
@@ -273,7 +274,7 @@ async def delete_document(document_id: str, request: Request):
     if enc_path.exists():
         enc_path.unlink()
 
-    del _documents[document_id]
+    await _repo.delete(document_id)
 
     get_audit_logger().log(
         event="DELETE",
@@ -292,7 +293,7 @@ async def delete_document(document_id: str, request: Request):
 @limiter.limit("10/minute")
 async def reprocess_document(document_id: str, request: Request, req: OCRRequest):
     """Re-run OCR/layout extraction with different settings."""
-    doc = _documents.get(document_id)
+    doc = await _repo.get(document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
@@ -332,7 +333,7 @@ async def reprocess_document(document_id: str, request: Request, req: OCRRequest
         if tmp_path and tmp_path.exists():
             tmp_path.unlink()  # always delete plaintext temp copy
 
-    _documents[document_id] = new_doc
+    await _repo.save(new_doc)
     get_audit_logger().log(
         event="OCR",
         resource="document",
@@ -357,12 +358,12 @@ async def reprocess_document(document_id: str, request: Request, req: OCRRequest
 
 # ── Public helper used by chat API ────────────────────────────────────────────
 
-def get_document_context(document_ids: list[str], max_chars: int = 12000) -> str:
+async def get_document_context(document_ids: list[str], max_chars: int = 12000) -> str:
     """Build a context string from multiple documents for LLM prompts."""
     parts = []
     remaining = max_chars
     for did in document_ids:
-        doc = _documents.get(did)
+        doc = await _repo.get(did)
         if not doc or doc.status != DocumentStatus.COMPLETED:
             continue
         header = f"--- Document: {doc.metadata.filename} ---\n"

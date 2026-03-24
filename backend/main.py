@@ -20,6 +20,7 @@ from app.api import chat, documents, fine_tuning
 from app.api.audit_log import router as audit_router
 from app.config import settings
 from app.core.rate_limit import limiter
+from app.db.base import init_db
 from app.middleware.security_headers import SecurityHeadersMiddleware
 
 _INSECURE_SECRET = "change-this-secret-key-in-production"
@@ -81,6 +82,10 @@ async def lifespan(app: FastAPI):
     logger.info(f"Starting {settings.APP_NAME} v{settings.APP_VERSION}")
     logger.info(f"Upload directory: {settings.UPLOAD_DIR}")
     logger.info(f"Models directory: {settings.MODELS_DIR}")
+
+    # Initialise database tables (no-op if already exist)
+    await init_db()
+    logger.info(f"Database ready: {settings.DATABASE_URL}")
 
     # Log HIPAA security posture at startup
     enc_on = settings.ENCRYPT_UPLOADS

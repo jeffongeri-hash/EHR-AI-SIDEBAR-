@@ -26,6 +26,7 @@ from typing import Optional
 from loguru import logger
 
 from app.config import settings
+from app.db.repositories import FineTuneJobRepository
 from app.services.document_processor import DocumentProcessor
 from app.models.schemas import (
     FineTuneJob,
@@ -35,8 +36,21 @@ from app.models.schemas import (
     TrainingExample,
 )
 
-# In-memory job registry
-_jobs: dict[str, FineTuneJob] = {}
+_job_repo = FineTuneJobRepository()
+
+# In-memory cache for ACTIVE (running) jobs — allows real-time progress
+# from the background thread without constant DB queries.
+# Source of truth is the DB; this cache is evicted once the job completes.
+_active_jobs: dict[str, FineTuneJob] = {}
+
+
+def _persist_job_sync(job: FineTuneJob, loop: asyncio.AbstractEventLoop) -> None:
+    """Save job state to DB from a background thread."""
+    future = asyncio.run_coroutine_threadsafe(_job_repo.save(job), loop)
+    try:
+        future.result(timeout=10)
+    except Exception as exc:
+        logger.warning(f"Failed to persist job {job.job_id} state: {exc}")
 
 
 # ── Dataset helpers ───────────────────────────────────────────────────────────
@@ -95,12 +109,13 @@ class ProgressCallback:
 
 # ── Core trainer ──────────────────────────────────────────────────────────────
 
-def _run_training(job: FineTuneJob) -> None:
+def _run_training(job: FineTuneJob, loop: asyncio.AbstractEventLoop) -> None:
     """Executed in a background thread."""
     cfg = job.config
     job.status = FineTuneStatus.PREPARING
     job.started_at = datetime.utcnow()
     job.logs.append(f"Starting fine-tune of '{cfg.base_model}'")
+    _persist_job_sync(job, loop)
 
     try:
         import torch
@@ -246,31 +261,40 @@ def _run_training(job: FineTuneJob) -> None:
         job.output_path = str(output_dir)
         job.completed_at = datetime.utcnow()
         job.logs.append(f"Fine-tuning complete! Model saved to {output_dir}")
+        _persist_job_sync(job, loop)
+        _active_jobs.pop(job.job_id, None)  # evict from in-memory cache
 
     except Exception as exc:
         logger.exception(f"Fine-tune job {job.job_id} failed: {exc}")
         job.status = FineTuneStatus.FAILED
         job.error = str(exc)
         job.logs.append(f"ERROR: {exc}")
+        _persist_job_sync(job, loop)
+        _active_jobs.pop(job.job_id, None)
 
 
 # ── Public service ────────────────────────────────────────────────────────────
 
 class FineTuneService:
-    def create_job(self, config: TrainingConfig) -> FineTuneJob:
+    async def create_job(self, config: TrainingConfig) -> FineTuneJob:
         job_id = str(uuid.uuid4())
         job = FineTuneJob(job_id=job_id, config=config)
-        _jobs[job_id] = job
+        _active_jobs[job_id] = job
+        await _job_repo.save(job)
         return job
 
-    def start_job(self, job_id: str) -> FineTuneJobResponse:
-        job = _jobs.get(job_id)
+    async def start_job(self, job_id: str) -> FineTuneJobResponse:
+        job = _active_jobs.get(job_id) or await _job_repo.get(job_id)
         if not job:
             raise ValueError(f"Job {job_id} not found")
         if job.status != FineTuneStatus.QUEUED:
             raise ValueError(f"Job {job_id} is already {job.status.value}")
 
-        thread = threading.Thread(target=_run_training, args=(job,), daemon=True)
+        # Ensure the job is in the in-memory cache before the thread starts
+        _active_jobs[job_id] = job
+
+        loop = asyncio.get_event_loop()
+        thread = threading.Thread(target=_run_training, args=(job, loop), daemon=True)
         thread.start()
         return FineTuneJobResponse(
             job_id=job_id,
@@ -278,17 +302,25 @@ class FineTuneService:
             message="Training started in background",
         )
 
-    def get_job(self, job_id: str) -> Optional[FineTuneJob]:
-        return _jobs.get(job_id)
+    async def get_job(self, job_id: str) -> Optional[FineTuneJob]:
+        # In-memory cache has live progress; fall back to DB for completed jobs
+        return _active_jobs.get(job_id) or await _job_repo.get(job_id)
 
-    def list_jobs(self) -> list[FineTuneJob]:
-        return list(_jobs.values())
+    async def list_jobs(self) -> list[FineTuneJob]:
+        db_jobs = await _job_repo.list_all()
+        # Overlay live in-memory state for active jobs
+        merged: dict[str, FineTuneJob] = {j.job_id: j for j in db_jobs}
+        for jid, job in _active_jobs.items():
+            merged[jid] = job
+        return list(merged.values())
 
-    def cancel_job(self, job_id: str) -> bool:
-        job = _jobs.get(job_id)
+    async def cancel_job(self, job_id: str) -> bool:
+        job = _active_jobs.get(job_id) or await _job_repo.get(job_id)
         if job and job.status in (FineTuneStatus.QUEUED, FineTuneStatus.TRAINING):
             job.status = FineTuneStatus.FAILED
             job.error = "Cancelled by user"
+            await _job_repo.save(job)
+            _active_jobs.pop(job_id, None)
             return True
         return False
 
