@@ -1,6 +1,7 @@
 import React from 'react'
 import { Toaster } from 'react-hot-toast'
 import { AppProvider, useApp } from '@/contexts/AppContext'
+import ErrorBoundary from '@/components/ErrorBoundary'
 import Sidebar from '@/components/Sidebar'
 import Dashboard from '@/components/Dashboard'
 import ChatInterface from '@/components/ChatInterface'
@@ -59,16 +60,22 @@ function AppContent() {
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-gray-100 dark:bg-gray-950">
       {/* Navigation sidebar */}
-      <Sidebar />
+      <ErrorBoundary label="Navigation">
+        <Sidebar />
+      </ErrorBoundary>
 
       {/* Left content panel */}
       <div className="flex-1 flex flex-col overflow-hidden bg-white dark:bg-gray-900 border-r border-gray-200 dark:border-gray-700 min-w-0">
-        <LeftPanel />
+        <ErrorBoundary label="Content panel">
+          <LeftPanel />
+        </ErrorBoundary>
       </div>
 
       {/* Right chat panel — always visible */}
       <div className="w-[380px] flex-shrink-0 flex flex-col bg-white dark:bg-gray-900 border-l border-gray-200 dark:border-gray-700">
-        <ChatInterface />
+        <ErrorBoundary label="Chat">
+          <ChatInterface />
+        </ErrorBoundary>
       </div>
     </div>
   )
