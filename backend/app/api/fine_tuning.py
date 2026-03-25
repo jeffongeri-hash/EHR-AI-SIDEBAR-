@@ -14,10 +14,13 @@ from app.models.schemas import (
     FineTuneJob,
     FineTuneJobResponse,
     FineTuneStatus,
+    ModelCompareRequest,
+    ModelCompareResponse,
     TrainingConfig,
     TrainingExample,
 )
 from app.services.fine_tune_service import FineTuneService
+from app.services.model_compare_service import compare_models
 
 router = APIRouter(prefix="/fine-tune", tags=["Fine-Tuning"])
 _svc = FineTuneService()
@@ -148,6 +151,24 @@ async def delete_training_dataset(dataset_id: str):
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Dataset {dataset_id} not found")
     return {"message": f"Dataset {dataset_id} deleted"}
+
+
+@router.post("/compare", response_model=ModelCompareResponse)
+@limiter.limit("5/minute")
+async def compare_base_vs_finetuned(request: Request, body: ModelCompareRequest):
+    """
+    Run the same prompt against both the base Llama model (via Ollama) and a
+    locally fine-tuned PEFT adapter, returning responses side-by-side with
+    latency metrics so you can evaluate improvement.
+
+    - **base_model**: Ollama model tag for the base model (e.g. `llama3.2`)
+    - **fine_tuned_model**: Directory name under the models folder (e.g. `ehr-llama-3b`)
+    - **prompt**: The test prompt to send to both models
+    """
+    try:
+        return await compare_models(body)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
 
 @router.get("/configs/recommended")

@@ -196,6 +196,31 @@ export interface FineTuneJob {
   logs: string[]
 }
 
+// ── Model Comparison Types ────────────────────────────────────────────────────
+
+export interface ModelCompareRequest {
+  prompt: string
+  base_model: string
+  fine_tuned_model: string
+  max_tokens?: number
+  temperature?: number
+  system_prompt?: string
+}
+
+export interface ModelCompareResult {
+  model_name: string
+  response: string
+  latency_ms: number
+  tokens_generated?: number
+  error?: string
+}
+
+export interface ModelCompareResponse {
+  prompt: string
+  base: ModelCompareResult
+  fine_tuned: ModelCompareResult
+}
+
 // ── UI State Types ────────────────────────────────────────────────────────────
 
 export type Tab = 'home' | 'documents' | 'fine-tune' | 'settings'

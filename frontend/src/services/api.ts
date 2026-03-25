@@ -6,11 +6,14 @@ import type {
   DocumentSummary,
   DocumentUploadResponse,
   FineTuneJob,
+  ModelCompareRequest,
+  ModelCompareResponse,
   ModelInfo,
   ProcessedDocument,
   TrainingConfig,
   TrainingDataset,
 } from '@/types'
+import { clearAuth, getToken } from '@/services/auth'
 
 const BASE_URL = import.meta.env.VITE_API_URL || '/api'
 
@@ -19,14 +22,27 @@ const http: AxiosInstance = axios.create({
   timeout: 120_000,
 })
 
-// Attach the EHR API key (stored by SettingsPanel) to every request
+// Attach JWT Bearer token from in-memory store (never from localStorage)
 http.interceptors.request.use((config) => {
-  const key = localStorage.getItem('ehr_api_key')
-  if (key) {
-    config.headers['X-API-Key'] = key
+  const token = getToken()
+  if (token) {
+    config.headers['Authorization'] = `Bearer ${token}`
   }
   return config
 })
+
+// On 401, clear the in-memory token so the app shows the login screen
+http.interceptors.response.use(
+  (res) => res,
+  (err) => {
+    if (err.response?.status === 401) {
+      clearAuth()
+      // Emit a custom event so AppContext can react without a circular import
+      window.dispatchEvent(new CustomEvent('ehr:unauthorized'))
+    }
+    return Promise.reject(err)
+  }
+)
 
 // ── Chat ──────────────────────────────────────────────────────────────────────
 
@@ -56,9 +72,13 @@ export const chatApi = {
     req: ChatRequest,
     signal?: AbortSignal
   ): AsyncGenerator<string> {
+    const token = getToken()
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    if (token) headers['Authorization'] = `Bearer ${token}`
+
     const response = await fetch(`${BASE_URL}/chat/stream`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(req),
       signal,
     })
@@ -184,6 +204,11 @@ export const fineTuneApi = {
 
   deleteDataset: (datasetId: string) =>
     http.delete(`/fine-tune/datasets/${datasetId}`).then((r) => r.data),
+
+  compareModels: (req: ModelCompareRequest) =>
+    http
+      .post<ModelCompareResponse>('/fine-tune/compare', req, { timeout: 600_000 })
+      .then((r) => r.data),
 }
 
 // ── Health ────────────────────────────────────────────────────────────────────

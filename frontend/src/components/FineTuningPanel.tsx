@@ -15,7 +15,9 @@ import {
   UploadCloud,
   FileText,
   Database,
+  GitCompare,
 } from 'lucide-react'
+import ModelComparison from '@/components/ModelComparison'
 import clsx from 'clsx'
 import toast from 'react-hot-toast'
 import { fineTuneApi } from '@/services/api'
@@ -373,7 +375,10 @@ function TrainingDocumentUpload({
 
 // ─────────────────────────────────────────────────────────────────────────────
 
+type PanelTab = 'train' | 'compare'
+
 export default function FineTuningPanel() {
+  const [activeTab, setActiveTab] = useState<PanelTab>('train')
   const [config, setConfig] = useState<TrainingConfig>(DEFAULT_CONFIG)
   const [jobs, setJobs] = useState<FineTuneJob[]>([])
   const [loadingJobs, setLoadingJobs] = useState(false)
@@ -446,6 +451,34 @@ export default function FineTuningPanel() {
         <Zap size={18} className="text-brand-500" />
         <h2 className="text-sm font-semibold text-gray-800 dark:text-gray-100">Fine-Tuning</h2>
       </div>
+
+      {/* Tab switcher */}
+      <div className="flex gap-1 p-1 bg-gray-100 dark:bg-gray-800 rounded-lg">
+        {([
+          { id: 'train', label: 'Train', icon: <Zap size={12} /> },
+          { id: 'compare', label: 'Compare', icon: <GitCompare size={12} /> },
+        ] as const).map(({ id, label, icon }) => (
+          <button
+            key={id}
+            onClick={() => setActiveTab(id)}
+            className={clsx(
+              'flex-1 flex items-center justify-center gap-1.5 text-xs py-1.5 rounded-md font-medium transition-colors',
+              activeTab === id
+                ? 'bg-white dark:bg-gray-700 text-brand-600 dark:text-brand-400 shadow-sm'
+                : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
+            )}
+          >
+            {icon}
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Compare tab */}
+      {activeTab === 'compare' && <ModelComparison />}
+
+      {/* Train tab */}
+      {activeTab === 'train' && <>
 
       {/* Config section */}
       <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
@@ -608,6 +641,8 @@ export default function FineTuningPanel() {
           )}
         </div>
       </div>
+
+      </>}
     </div>
   )
 }
