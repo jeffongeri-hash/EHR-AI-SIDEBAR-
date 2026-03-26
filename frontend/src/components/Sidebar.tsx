@@ -26,19 +26,17 @@ export default function Sidebar() {
   return (
     <div
       className={clsx(
-        'relative flex flex-col border-r border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 transition-all duration-300 flex-shrink-0',
+        'relative flex flex-col border-r border-gray-800 bg-gray-900 transition-all duration-300 flex-shrink-0',
         open ? 'w-48' : 'w-14'
       )}
     >
       {/* Logo */}
-      <div className={clsx(
-        'flex items-center h-14 border-b border-gray-100 dark:border-gray-800 px-3 gap-2.5 overflow-hidden'
-      )}>
-        <div className="w-8 h-8 bg-brand-500 rounded-xl flex items-center justify-center flex-shrink-0">
+      <div className="flex items-center h-14 border-b border-gray-800 px-3 gap-2.5 overflow-hidden">
+        <div className="w-8 h-8 bg-blue-600 rounded-xl flex items-center justify-center flex-shrink-0">
           <Stethoscope size={16} className="text-white" />
         </div>
         {open && (
-          <span className="text-sm font-semibold text-gray-800 dark:text-gray-100 whitespace-nowrap">
+          <span className="text-sm font-semibold text-gray-100 whitespace-nowrap">
             EHR AI
           </span>
         )}
@@ -56,8 +54,8 @@ export default function Sidebar() {
               className={clsx(
                 'flex items-center gap-2.5 rounded-xl px-2.5 py-2 transition-all w-full text-left',
                 active
-                  ? 'bg-brand-500 text-white shadow-sm shadow-brand-200 dark:shadow-brand-900'
-                  : 'text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800'
+                  ? 'bg-blue-600 text-white'
+                  : 'text-gray-500 hover:text-gray-200 hover:bg-gray-800'
               )}
             >
               <span className="flex-shrink-0">{tab.icon}</span>
@@ -76,8 +74,8 @@ export default function Sidebar() {
         <button
           onClick={() => dispatch({ type: 'TOGGLE_SIDEBAR' })}
           className={clsx(
-            'flex items-center gap-2 rounded-xl px-2.5 py-2 w-full text-gray-400',
-            'hover:text-gray-700 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-all'
+            'flex items-center gap-2 rounded-xl px-2.5 py-2 w-full text-gray-600',
+            'hover:text-gray-300 hover:bg-gray-800 transition-all'
           )}
           title={open ? 'Collapse sidebar' : 'Expand sidebar'}
         >

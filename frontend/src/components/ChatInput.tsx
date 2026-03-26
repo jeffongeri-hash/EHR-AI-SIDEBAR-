@@ -47,18 +47,18 @@ export default function ChatInput({
   }
 
   return (
-    <div className="border-t border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-3">
+    <div className="border-t border-gray-800 bg-gray-900 p-3">
       {selectedDocumentCount > 0 && (
-        <div className="flex items-center gap-1 mb-2 text-xs text-brand-600 dark:text-brand-400">
+        <div className="flex items-center gap-1 mb-2 text-xs text-blue-400">
           <Paperclip size={12} />
           <span>{selectedDocumentCount} document{selectedDocumentCount > 1 ? 's' : ''} attached</span>
         </div>
       )}
       <div
         className={clsx(
-          'flex items-end gap-2 rounded-2xl border bg-gray-50 dark:bg-gray-800 px-3 py-2',
-          'border-gray-200 dark:border-gray-700',
-          'focus-within:border-brand-400 focus-within:ring-1 focus-within:ring-brand-400/30',
+          'flex items-end gap-2 rounded-2xl border bg-gray-800 px-3 py-2',
+          'border-gray-700',
+          'focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500/20',
           'transition-all duration-150'
         )}
       >
@@ -83,7 +83,7 @@ export default function ChatInput({
           disabled={disabled}
           className={clsx(
             'flex-1 resize-none bg-transparent outline-none text-sm',
-            'text-gray-800 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500',
+            'text-gray-100 placeholder-gray-500',
             'min-h-[24px] max-h-[200px] py-0.5',
             disabled && 'opacity-50 cursor-not-allowed'
           )}
@@ -105,7 +105,7 @@ export default function ChatInput({
           {isLoading ? <Square size={14} /> : <Send size={14} />}
         </button>
       </div>
-      <p className="text-xs text-gray-400 dark:text-gray-600 text-center mt-1">
+      <p className="text-xs text-gray-600 text-center mt-1">
         Press Enter to send · Shift+Enter for new line
       </p>
     </div>

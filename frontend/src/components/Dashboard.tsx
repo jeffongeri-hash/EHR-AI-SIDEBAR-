@@ -62,12 +62,12 @@ function StatusCard({
   detail: string
 }) {
   return (
-    <div className="flex items-center gap-3 p-3 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
-      <div className="w-8 h-8 rounded-lg bg-white dark:bg-gray-700 border border-gray-200 dark:border-gray-600 flex items-center justify-center text-gray-500 dark:text-gray-400 flex-shrink-0">
+    <div className="flex items-center gap-3 p-3 rounded-xl bg-gray-800 border border-gray-700">
+      <div className="w-8 h-8 rounded-lg bg-gray-700 border border-gray-600 flex items-center justify-center text-gray-500 dark:text-gray-400 flex-shrink-0">
         {icon}
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-xs font-semibold text-gray-700 dark:text-gray-200">{label}</p>
+        <p className="text-xs font-semibold text-gray-200">{label}</p>
         <p className="text-xs text-gray-400 truncate">{detail}</p>
       </div>
       <StatusDot ok={status} />
@@ -77,8 +77,8 @@ function StatusCard({
 
 function StatPill({ value, label }: { value: number | string; label: string }) {
   return (
-    <div className="flex-1 flex flex-col items-center justify-center py-3 px-2 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
-      <span className="text-2xl font-bold text-gray-800 dark:text-gray-100">{value}</span>
+    <div className="flex-1 flex flex-col items-center justify-center py-3 px-2 rounded-xl bg-gray-800 border border-gray-700">
+      <span className="text-2xl font-bold text-gray-100">{value}</span>
       <span className="text-xs text-gray-400 mt-0.5">{label}</span>
     </div>
   )
@@ -106,7 +106,7 @@ function QuickAction({
         {icon}
       </div>
       <div>
-        <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">{label}</p>
+        <p className="text-sm font-semibold text-gray-100">{label}</p>
         <p className="text-xs text-gray-400">{description}</p>
       </div>
     </button>
@@ -153,12 +153,12 @@ export default function Dashboard() {
     .slice(0, 5)
 
   return (
-    <div className="flex flex-col h-full overflow-y-auto bg-gray-50 dark:bg-gray-950">
+    <div className="flex flex-col h-full overflow-y-auto bg-gray-950">
       {/* Header */}
-      <div className="px-6 pt-6 pb-4 bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700">
-        <p className="text-xs text-gray-400 mb-0.5">{fmtDate()}</p>
-        <h1 className="text-xl font-bold text-gray-900 dark:text-gray-50">{greeting()}</h1>
-        <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
+      <div className="px-6 pt-6 pb-4 bg-gray-900 border-b border-gray-800">
+        <p className="text-xs text-gray-500 mb-0.5">{fmtDate()}</p>
+        <h1 className="text-xl font-bold text-gray-50">{greeting()}</h1>
+        <p className="text-sm text-gray-500 mt-0.5">
           EHR AI Sidebar — document analysis &amp; clinical AI
         </p>
       </div>
@@ -167,7 +167,7 @@ export default function Dashboard() {
 
         {/* System Status */}
         <section>
-          <h2 className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-3">
+          <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">
             System Status
           </h2>
           <div className="grid grid-cols-3 gap-3">
@@ -194,7 +194,7 @@ export default function Dashboard() {
 
         {/* Stats */}
         <section>
-          <h2 className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-3">
+          <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">
             Overview
           </h2>
           <div className="flex gap-3">
@@ -207,7 +207,7 @@ export default function Dashboard() {
 
         {/* Quick Actions */}
         <section>
-          <h2 className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-3">
+          <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">
             Quick Actions
           </h2>
           <div className="grid grid-cols-2 gap-3">
@@ -231,13 +231,13 @@ export default function Dashboard() {
         {/* Recent Documents */}
         <section>
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+            <h2 className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
               Recent Documents
             </h2>
             {docCount > 0 && (
               <button
                 onClick={() => dispatch({ type: 'SET_TAB', payload: 'documents' })}
-                className="text-xs text-brand-500 hover:text-brand-600 font-medium"
+                className="text-xs text-blue-400 hover:text-blue-300 font-medium"
               >
                 View all
               </button>
@@ -245,12 +245,12 @@ export default function Dashboard() {
           </div>
 
           {recentDocs.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-8 rounded-xl border-2 border-dashed border-gray-200 dark:border-gray-700">
-              <FolderOpen size={28} className="text-gray-300 dark:text-gray-600 mb-2" />
+            <div className="flex flex-col items-center justify-center py-8 rounded-xl border-2 border-dashed border-gray-700">
+              <FolderOpen size={28} className="text-gray-600 mb-2" />
               <p className="text-sm text-gray-400">No documents yet</p>
               <button
                 onClick={() => dispatch({ type: 'SET_TAB', payload: 'documents' })}
-                className="mt-2 text-xs text-brand-500 hover:text-brand-600 font-medium"
+                className="mt-2 text-xs text-blue-400 hover:text-blue-300 font-medium"
               >
                 Upload your first document →
               </button>
@@ -261,13 +261,13 @@ export default function Dashboard() {
                 <div
                   key={doc.document_id}
                   onClick={() => dispatch({ type: 'SET_TAB', payload: 'documents' })}
-                  className="flex items-center gap-3 p-3 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 hover:border-brand-300 dark:hover:border-brand-600 hover:shadow-sm transition-all cursor-pointer"
+                  className="flex items-center gap-3 p-3 rounded-xl bg-gray-800 border border-gray-700 hover:border-blue-600 hover:shadow-sm transition-all cursor-pointer"
                 >
-                  <div className="w-8 h-8 rounded-lg bg-brand-50 dark:bg-brand-900/30 flex items-center justify-center flex-shrink-0">
+                  <div className="w-8 h-8 rounded-lg bg-blue-900/20 flex items-center justify-center flex-shrink-0">
                     <FileText size={15} className="text-brand-500" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-gray-800 dark:text-gray-100 truncate">
+                    <p className="text-sm font-medium text-gray-100 truncate">
                       {doc.filename}
                     </p>
                     <p className="text-xs text-gray-400">
@@ -289,11 +289,11 @@ export default function Dashboard() {
 
         {/* Getting started tip when empty */}
         {docCount === 0 && (
-          <section className="rounded-xl bg-brand-50 dark:bg-brand-900/20 border border-brand-200 dark:border-brand-800 p-4">
-            <p className="text-sm font-semibold text-brand-700 dark:text-brand-300 mb-1">
+          <section className="rounded-xl bg-blue-900/20 border border-blue-800/50 p-4">
+            <p className="text-sm font-semibold text-blue-300 mb-1">
               Getting started
             </p>
-            <ol className="space-y-1 text-xs text-brand-600 dark:text-brand-400 list-decimal list-inside">
+            <ol className="space-y-1 text-xs text-blue-400 list-decimal list-inside">
               <li>Upload a medical document (PDF, DOCX, or scanned image)</li>
               <li>Select it in the Documents tab to attach it to chat</li>
               <li>Ask the AI questions about it in the chat panel →</li>

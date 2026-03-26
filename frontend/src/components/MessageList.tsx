@@ -50,7 +50,7 @@ function MessageBubble({ message }: { message: UIMessage }) {
   if (isSystem) {
     return (
       <div className="flex justify-center my-2">
-        <span className="text-xs text-gray-400 bg-gray-100 dark:bg-gray-800 rounded-full px-3 py-1">
+        <span className="text-xs text-gray-500 bg-gray-800 rounded-full px-3 py-1">
           {message.content}
         </span>
       </div>
@@ -68,7 +68,7 @@ function MessageBubble({ message }: { message: UIMessage }) {
       <div
         className={clsx(
           'flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-white text-sm font-medium',
-          isUser ? 'bg-brand-500' : 'bg-gray-700 dark:bg-gray-600'
+          isUser ? 'bg-blue-600' : 'bg-gray-700'
         )}
       >
         {isUser ? <User size={16} /> : <Bot size={16} />}
@@ -80,8 +80,8 @@ function MessageBubble({ message }: { message: UIMessage }) {
           className={clsx(
             'rounded-2xl px-4 py-3 max-w-[85%] relative',
             isUser
-              ? 'bg-brand-500 text-white rounded-tr-sm ml-auto'
-              : 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-tl-sm shadow-sm'
+              ? 'bg-blue-600 text-white rounded-tr-sm ml-auto'
+              : 'bg-gray-800 border border-gray-700 rounded-tl-sm'
           )}
         >
           {message.isStreaming && !message.content ? (
@@ -188,39 +188,22 @@ export default function MessageList({ messages }: MessageListProps) {
 
   if (messages.length === 0) {
     return (
-      <div className="flex-1 flex flex-col items-center justify-center gap-4 text-center p-8">
-        <div className="w-16 h-16 bg-brand-100 dark:bg-brand-900/30 rounded-2xl flex items-center justify-center">
-          <Bot size={32} className="text-brand-500" />
+      <div className="flex-1 flex flex-col items-center justify-center gap-3 text-center p-8">
+        <div className="w-14 h-14 rounded-2xl bg-gray-800 border border-gray-700 flex items-center justify-center">
+          <Bot size={28} className="text-gray-500" />
         </div>
         <div>
-          <h3 className="text-lg font-semibold text-gray-800 dark:text-gray-100">
-            EHR AI Assistant
-          </h3>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1 max-w-xs">
-            Upload medical documents and ask questions. I can analyse PDFs, scanned forms,
-            lab reports, and clinical notes.
+          <p className="text-sm font-medium text-gray-400">
+            Ask a question about the faxed document
           </p>
-        </div>
-        <div className="grid grid-cols-1 gap-2 w-full max-w-xs">
-          {[
-            'Summarise this patient record',
-            'Extract all medications from this document',
-            'What are the key lab findings?',
-          ].map((suggestion) => (
-            <button
-              key={suggestion}
-              className="text-left text-xs text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-gray-800 rounded-xl px-3 py-2 hover:bg-brand-50 dark:hover:bg-brand-900/20 hover:text-brand-600 dark:hover:text-brand-400 transition-colors border border-gray-200 dark:border-gray-700"
-            >
-              {suggestion}
-            </button>
-          ))}
+          <p className="text-xs text-gray-600 mt-1">or click a quick question above</p>
         </div>
       </div>
     )
   }
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 space-y-4">
+    <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-gray-950">
       {messages.map((msg) => (
         <MessageBubble key={msg.id} message={msg} />
       ))}
